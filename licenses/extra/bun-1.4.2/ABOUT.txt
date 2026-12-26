@@ -1,0 +1,24 @@
+Bun 1.4.2, inside each rende-agent (MIT, with LGPL parts)
+
+Each rende-agent is one file: Bun 1.4.2, which we did not change, and the code of Rende. Bun has these libraries inside:
+
+  JavaScriptCore and WebKit    LGPL-2.0 and LGPL-2.1, with parts under BSD licenses
+    The exact source: https://github.com/oven-sh/WebKit/tree/2e2aa2290fac856d6f451ceacb58f7f5b44dd057
+  TinyCC                       LGPL-2.1
+    The exact source: https://github.com/oven-sh/tinycc/tree/05f0fafaa3be31e31d7b4b5c17dc60f62c991171
+    Bun changes one file of it: https://github.com/oven-sh/bun/blob/bun-v1.4.2/patches/tinycc/tcc.h.patch
+  libtcc1.c, from TinyCC       GPL-2.0-or-later, with an exception that lets programs under any license use it
+    The exact source: https://github.com/oven-sh/bun/blob/bun-v1.4.2/src/runtime/ffi/libtcc1.c
+
+The source of Bun 1.4.2: https://github.com/oven-sh/bun/tree/bun-v1.4.2
+
+You may change these libraries and use your version in the agent. The license of Rende lets you change it and look inside
+it for that. How to do it:
+
+  1. Get the source of Bun 1.4.2. In it, run: git clone https://github.com/oven-sh/WebKit vendor/WebKit
+  2. Run "bun sync-webkit-source" to get the commit above. Make your changes.
+  3. Run "bun run build:release:local". It builds JavaScriptCore and makes a new bun in build/release-local.
+     To change TinyCC, get its source too and add: --local-deps=tinycc=<the folder of your copy>
+  4. Get the source of this version of Rende and run "npm ci".
+  5. Put your new bun first in the PATH, on the same kind of computer that the agent is for, and run
+     "bun scripts/build-agent.ts linux" (or windows, or macos). The new agent in dist/agent has your bun inside.

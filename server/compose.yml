@@ -1,0 +1,140 @@
+# O Rende num servidor de quem instala (etapa 9b). O `install.sh` põe este arquivo em /opt/rende, ao lado do `.env`
+# que ele escreve, e o comando `rende` cuida do resto. Nada aqui se edita à mão: o `rende update` troca o arquivo.
+# Para mudar alguma coisa, crie um `compose.local.yml` ao lado: ele entra por cima e nunca é trocado.
+#
+# {{IMAGE}} e {{VERSION}} são preenchidos na montagem da versão (`scripts/build-server-bundle.sh`).
+# Sem cota de CPU: o Docker recusa subir quando a cota passa das CPUs da máquina.
+
+name: rende
+
+x-common: &common
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-database-url: &database-url postgresql://rende:${POSTGRES_PASSWORD:?run the install.sh of Rende first}@postgres:5432/rende?schema=public&connection_limit=10
+
+services:
+  app:
+    <<: *common
+    image: "{{IMAGE}}:{{VERSION}}"
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *database-url
+      AGENT_DIST_DIR: /app/agent-dist
+    mem_limit: 2g
+    networks: [edge, backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s # as mudanças do banco rodam antes de ele responder
+
+  worker:
+    <<: *common
+    image: "{{IMAGE}}-worker:{{VERSION}}"
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *database-url
+      DRIVE_CREDENTIALS_FILE: /run/secrets/drive/credentials.json
+      DRIVE_TOKEN_FILE: /run/secrets/drive/token.json
+    volumes:
+      - ./drive:/run/secrets/drive:ro
+    mem_limit: 1g
+    networks: [edge, backend]
+    depends_on:
+      app:
+        condition: service_healthy
+    stop_grace_period: 30s
+
+  postgres:
+    <<: *common
+    image: postgres:17-alpine
+    mem_limit: 2g
+    environment:
+      POSTGRES_USER: rende
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run the install.sh of Rende first}
+      POSTGRES_DB: rende
+      TZ: UTC
+      PGTZ: UTC
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C --lc-collate=C --lc-ctype=C"
+    command: [postgres, -c, shared_buffers=256MB, -c, max_connections=50]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U rende -d rende"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # Os arquivos neste servidor (`COMPOSE_PROFILES=files` no `.env`): o RustFS, um S3 de licença Apache 2.0.
+  s3:
+    <<: *common
+    profiles: [files]
+    image: rustfs/rustfs:1.0.1
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY}
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_CHECK_UPDATE: "false" # ao ligar, ele perguntava à internet se havia versão nova
+    volumes:
+      - s3data:/data
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  caddy:
+    <<: *common
+    image: caddy:2.10.2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      RENDE_DOMAIN: ${RENDE_DOMAIN:?run the install.sh of Rende first}
+      RENDE_FILES_ADDRESS: ${RENDE_FILES_DOMAIN:-http://files.invalid}
+      RENDE_CADDY_GLOBAL: "${RENDE_ACME_EMAIL:+email ${RENDE_ACME_EMAIL}}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # os certificados
+      - caddy_config:/config
+    mem_limit: 256m
+    # Os dois endereços, por dentro também: o painel e o worker falam com o S3 pelo nome público, e muito servidor não
+    # alcança o próprio endereço da internet.
+    networks:
+      edge:
+        aliases:
+          - ${RENDE_DOMAIN}
+          - ${RENDE_FILES_DOMAIN:-files.invalid}
+    depends_on:
+      app:
+        condition: service_healthy
+
+networks:
+  edge: {}
+  backend:
+    internal: true
+
+volumes:
+  pgdata: {}
+  s3data: {}
+  caddy_data: {}
+  caddy_config: {}

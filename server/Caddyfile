@@ -1,0 +1,26 @@
+# O porteiro de um Rende instalado pelo `install.sh` (etapa 9b): HTTPS automático, o painel e, com os arquivos neste
+# servidor, o S3 deles em `files.<endereço>`. Separado do painel de propósito: um arquivo enviado nunca roda como se
+# fosse o painel. Sem os arquivos aqui, o segundo endereço é o `files.invalid`, que não existe.
+{
+	{$RENDE_CADDY_GLOBAL}
+}
+
+{$RENDE_DOMAIN} {
+	encode zstd gzip
+
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	header -Server
+
+	reverse_proxy app:3000 {
+		health_uri /api/health/live
+		health_interval 5s
+	}
+}
+
+{$RENDE_FILES_ADDRESS:http://files.invalid} {
+	header Content-Security-Policy "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"
+	header X-Content-Type-Options nosniff
+	header -Server
+
+	reverse_proxy s3:9000
+}

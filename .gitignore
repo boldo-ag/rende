@@ -1,0 +1,24 @@
+# Segredos
+.env
+.env.*
+!.env.example
+# A conta do Drive da farm (credentials.json e token.json)
+/secrets/
+
+# Node e builds (dist/agent: o agente compilado, npm run agent:build)
+node_modules/
+.next/
+dist/
+*.bun-build
+
+# Sistema
+.DS_Store
+
+# Gerados pelo Next e pelo TypeScript
+next-env.d.ts
+*.tsbuildinfo
+
+# Sessões de desenvolvimento (npm run dev:session)
+.dev-sessions/
+.dev-outbox/
+agent-dist/

@@ -1,0 +1,64 @@
+# Blender + Cycles: o primeiro renderizador que o Rende não tinha (etapa 5), feito pelo MCP do Rende.
+# 3: o log do Blender 5.3 começa cada linha com a hora e o módulo ("00:07.664  render | Saved: '…'", "| Fra: 6 |").
+id: blender-cycles
+name: Blender + Cycles
+version: 3
+adapter: blender
+description: Blender 5.3 scenes rendered with Cycles on NVIDIA GPUs (OptiX).
+
+detect:
+  executable:
+    linux: ["/opt/blender/blender", "blender"]
+    win32: ["C:/Program Files/Blender Foundation/Blender 5.3/blender.exe"]
+    darwin: ["/Applications/Blender.app/Contents/MacOS/Blender"]
+  version:
+    command: ["{exe}", "--version"]
+    match: '^Blender (\d+\.\d+\.\d+)'
+    pin: true
+
+render:
+  command:
+    - "{exe}"
+    - --background
+    - "{scene}"
+    - ["--scene", "{take}"]
+    - --render-output
+    - "{out_dir}/{out_base}####"
+    - --render-format
+    - PNG
+    - --frame-start
+    - "{start}"
+    - --frame-end
+    - "{end}"
+    - --frame-jump
+    - "{step}"
+    - --render-anim
+    - --
+    - --cycles-device
+    - OPTIX
+  env:
+    CUDA_VISIBLE_DEVICES: "{gpus}"
+
+log:
+  frame_started: '\bFra: ?(\d+)\b'
+  progress: 'Sample (\d+)/(\d+)'
+  frame_done: '\bSaved: '
+  error:
+    - 'Error: '
+    - CUDA error
+    - OPTIX_ERROR
+    - 'Error initializing'
+  node_error:
+    - 'out of memory'
+    - 'System is out of GPU memory'
+
+outputs: "{out_dir}/{out_base}*.png"
+
+install:
+  linux: |
+    set -e
+    apt-get install -y -q libxi6 libxkbcommon0 libsm6 libxrender1 libgl1 libegl1 xz-utils
+    wget -q https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz -O /tmp/blender.tar.xz
+    mkdir -p /opt/blender
+    tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+    rm -f /tmp/blender.tar.xz

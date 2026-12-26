@@ -1,0 +1,1351 @@
+
+
+@import "tailwindcss";
+@import "@heroui/styles";
+@import "../../docs/design/tokens.css";
+
+@theme {
+  /*
+   * `--color-*: initial` SAIU quando o HeroUI entrou, e não por desleixo.
+   *
+   * A varredura apagava o namespace de cor do Tailwind INTEIRO — e a folha do HeroUI
+   * define a dela ali dentro (`--color-focus`, `--color-danger`, e mais uma dúzia).
+   * Como o `@theme` roda depois dos imports, a varredura chegava por último e levava
+   * as cores do HeroUI junto: o build parava em `Cannot apply unknown utility class
+   * \`ring-focus\``. Não é um aviso — é a folha inteira não compilando.
+   *
+   * O que se perde é a SEGUNDA tranca, não a primeira. A que importa continua de pé:
+   * `scripts/check-design-tokens.mjs` reprova qualquer cor escrita à mão em `src`,
+   * inclusive `bg-slate-100`, e ela falha o build com o arquivo e a linha na tela.
+   * Isto aqui era o cinto por cima do suspensório.
+   */
+
+  --font-sans: var(--font-ui);
+
+  --text-xs: calc(0.75rem * var(--font-scale));
+  --text-sm: calc(0.875rem * var(--font-scale));
+  --text-base: calc(1rem * var(--font-scale));
+  --text-lg: calc(1.125rem * var(--font-scale));
+  --text-xl: calc(1.25rem * var(--font-scale));
+
+  --default-font-family: var(--font-ui);
+  --default-mono-font-family: var(--font-mono);
+}
+
+@theme inline {
+  /* Palavras-chave que o CSS precisa e que não são cor de marca. */
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* ---- superfície: a escada. Cada aninhamento sobe UM degrau ---- */
+  --color-canvas: var(--surface-canvas);
+  --color-panel: var(--surface-panel);
+  --color-card: var(--surface-card);
+  --color-raised: var(--surface-raised);
+  --color-sunken: var(--surface-sunken);
+  --color-edge: var(--surface-border);
+
+  /* ---- texto: quatro níveis, nada além ---- */
+  --color-fg: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-tertiary: var(--text-tertiary);
+  --color-fg-muted: var(--text-muted);
+
+  /* ---- overlay de estado: é TINTA sobre a superfície, nunca uma superfície ---- */
+  --color-ink-hover: var(--ink-hover);
+  --color-ink-hover-subtle: var(--ink-hover-subtle);
+  --color-ink-selected: var(--ink-selected);
+  --color-ink-pressed: var(--ink-pressed);
+  --color-ink-nested-hover: var(--ink-nested-hover);
+
+  /* ---- sinal ---- */
+  --color-success: var(--signal-success);
+  --color-error: var(--signal-error);
+  --color-warning: var(--signal-warning);
+  --color-attention: var(--signal-attention);
+
+  --color-brand: var(--ap-brand);
+  --color-brand-strong: var(--ap-brand-strong);
+  --color-brand-text: var(--ap-brand-text);
+  --color-brand-soft: var(--ap-brand-soft);
+  --color-brand-avatar: var(--ap-brand-avatar);
+  --color-on-brand: var(--ap-on-brand);
+  --color-positive: var(--ap-positive);
+  --color-positive-soft: var(--ap-positive-soft);
+  --color-positive-tile: var(--ap-positive-tile);
+  --color-positive-bar: var(--ap-positive-bar);
+  --color-positive-solid: var(--ap-positive-solid);
+  --color-positive-deep: var(--ap-positive-deep);
+  --color-destructive: var(--ap-destructive);
+  --color-destructive-soft: var(--ap-destructive-soft);
+  --color-destructive-solid: var(--ap-destructive-solid);
+  --color-caution: var(--ap-caution);
+  --color-caution-soft: var(--ap-caution-soft);
+  --color-caution-solid: var(--ap-caution-solid);
+  --color-on-caution: var(--ap-on-caution);
+  --color-plum: var(--ap-plum);
+  --color-pending: var(--ap-pending);
+  --color-on-solid: var(--ap-on-solid);
+  --color-stage: var(--ap-stage);
+  --color-stage-fg: var(--ap-stage-fg);
+  --color-stage-fg-muted: var(--ap-stage-fg-muted);
+  --color-stage-track: var(--ap-stage-track);
+  --color-stage-hover: var(--ap-stage-hover);
+  --color-scrim-pill: var(--ap-scrim-pill);
+  --color-scrim-play: var(--ap-scrim-play);
+  --color-scrim-check: var(--ap-scrim-check);
+  --shadow-pop: var(--ap-shadow-pop);
+
+  /* ---- milestone: as pílulas. fill + edge + ink, sempre os três juntos ---- */
+  --color-milestone-review: var(--milestone-review);
+  --color-milestone-review-ink: var(--milestone-review-ink);
+  --color-milestone-review-edge: var(--milestone-review-edge);
+  --color-milestone-feedback: var(--milestone-feedback);
+  --color-milestone-feedback-ink: var(--milestone-feedback-ink);
+  --color-milestone-feedback-edge: var(--milestone-feedback-edge);
+  --color-milestone-deadline: var(--milestone-deadline);
+  --color-milestone-deadline-ink: var(--milestone-deadline-ink);
+  --color-milestone-deadline-edge: var(--milestone-deadline-edge);
+  --color-milestone-delivery: var(--milestone-delivery);
+  --color-milestone-delivery-ink: var(--milestone-delivery-ink);
+  --color-milestone-delivery-edge: var(--milestone-delivery-edge);
+  --color-milestone-milestone: var(--milestone-milestone);
+  --color-milestone-milestone-ink: var(--milestone-milestone-ink);
+  --color-milestone-milestone-edge: var(--milestone-milestone-edge);
+  --color-milestone-delay: var(--milestone-delay);
+  --color-milestone-delay-ink: var(--milestone-delay-ink);
+  --color-milestone-delay-edge: var(--milestone-delay-edge);
+
+  /* ---- fase: as barras. O ink já vem resolvido por luminância no token ---- */
+  --color-phase-pre-production: var(--phase-pre-production);
+  --color-phase-pre-production-ink: var(--phase-pre-production-ink);
+  --color-phase-production: var(--phase-production);
+  --color-phase-production-ink: var(--phase-production-ink);
+  --color-phase-post: var(--phase-post);
+  --color-phase-post-ink: var(--phase-post-ink);
+  --color-phase-finishing: var(--phase-finishing);
+  --color-phase-finishing-ink: var(--phase-finishing-ink);
+  --color-phase-additional: var(--phase-additional);
+  --color-phase-additional-ink: var(--phase-additional-ink);
+  --color-phase-other: var(--phase-other);
+  --color-phase-other-ink: var(--phase-other-ink);
+
+  /* ---- tipo. A REGRA: Barlow nunca abaixo de 18px ---- */
+  --font-display: var(--font-display);
+  --font-ui: var(--font-ui);
+  --font-rail: var(--font-rail);
+  --font-doc: var(--font-doc);
+  --font-mono: var(--font-mono);
+
+  /* ---- espaço nomeado. A escala numérica do Tailwind (`p-4`) continua viva:
+         ela é aritmética de layout, não decisão de design ---- */
+  --spacing-2xs: var(--space-2xs);
+  --spacing-xs: var(--space-xs);
+  --spacing-sm: var(--space-sm);
+  --spacing-md: var(--space-md);
+  --spacing-base: var(--space-base);
+  --spacing-lg: var(--space-lg);
+  --spacing-xl: var(--space-xl);
+  --spacing-2xl: var(--space-2xl);
+
+  /* ---- raio ---- */
+  --radius-tiny: var(--radius-tiny);
+  --radius-small: var(--radius-small);
+  --radius-row: var(--radius-row);
+  --radius-card: var(--radius-card);
+  --radius-composer: var(--radius-composer);
+  --radius-panel: var(--radius-panel);
+  --radius-pill: var(--radius-pill);
+  --radius-control: var(--radius-control);
+  /* Os do redesenho de 10/10/2026, pelo px: `rounded-r14` é o cartão de arquivo. */
+  --radius-r4: var(--ap-radius-4);
+  --radius-r5: var(--ap-radius-5);
+  --radius-r6: var(--ap-radius-6);
+  --radius-r7: var(--ap-radius-7);
+  --radius-r8: var(--ap-radius-8);
+  --radius-r9: var(--ap-radius-9);
+  --radius-r10: var(--ap-radius-10);
+  --radius-r11: var(--ap-radius-11);
+  --radius-r12: var(--ap-radius-12);
+  --radius-r14: var(--ap-radius-14);
+  --radius-r16: var(--ap-radius-16);
+  --radius-r20: var(--ap-radius-20);
+  --radius-app: var(--ap-radius-app);
+  /* As peças grandes (barras laterais, tabela, painéis, palco, janelas): o dobro do 16. */
+  --radius-surface: var(--ap-radius-surface);
+  /* Os cartões da grade (arquivo e pasta): o dobro do 14. */
+  --radius-tile: var(--ap-radius-tile);
+
+  /* ---- movimento: escolha o PAPEL, nunca uma duração ---- */
+  --ease-standard: var(--ease);
+}
+
+/*
+ * `fs-12` = a letra de 12px do protótipo, vezes `--font-scale` (tokens.css). É o jeito de toda
+ * tela escrever tamanho de fonte desde 10/10/2026: o número é o do desenho, e a escala do
+ * produto cresce ou encolhe tudo junto, sem mexer em tela nenhuma.
+ */
+@utility fs-* {
+  font-size: calc(--value(number) * var(--font-scale) * 1px);
+}
+
+/* ============================================================================
+   3. Base.
+   ============================================================================ */
+
+@layer base {
+  /*
+   * `color-scheme` é o que faz scrollbar, caixa de seleção e controle nativo de
+   * formulário virarem escuros junto com a página. Ele espelha exatamente a
+   * lógica de tema de `tokens.css`: sem atributo = o sistema decide.
+   */
+  :root {
+    color-scheme: light dark;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::file-selector-button {
+    corner-shape: squircle;
+  }
+
+  .rounded-full,
+  .rounded-pill {
+    corner-shape: round;
+  }
+
+  /*
+   * A cor do `html` existe para o overscroll do macOS não mostrar uma faixa
+   * branca acima do topo da página no tema escuro.
+   */
+  html {
+    background-color: var(--surface-canvas);
+    /* O redesenho de 10/10/2026 mede tudo com a entrelinha `normal` do navegador (o protótipo
+       não escreve outra); o 1,5 do preflight do Tailwind deixava cada nome e cada meta mais
+       alto que a tela desenhada. Onde o desenho pede outra entrelinha, ela vem no call site. */
+    line-height: normal;
+  }
+
+  ::placeholder {
+    color: var(--text-muted);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--signal-warning);
+    outline-offset: 2px;
+  }
+}
+
+:root {
+
+  --accent: var(--signal-warning);
+  /* A tinta sobre o roxo é a `sobre-acento` do redesenho (10/10/2026): #17181B no escuro,
+     branco no claro. Antes era `--surface-card`, que no escuro dava #2A2B2F. */
+  --accent-foreground: var(--ap-on-brand);
+
+  /* Altura de controle. O piso de alvo do HIG é 20px; `sm` só existe para linha
+     de tabela de 30px, onde um botão de 28 não cabe com respiro. */
+  --control-height-sm: calc(24px * var(--density-scale));
+  --control-height-md: calc(28px * var(--density-scale));
+  --control-height-lg: calc(34px * var(--density-scale));
+
+  /* 13px é a fonte da ferramenta (§5.9.3). 10px é o caps de header de coluna. */
+  --control-font-size: calc(13px * var(--font-scale));
+  --control-font-size-micro: calc(10px * var(--font-scale));
+
+  --row-height: calc(30px * var(--density-scale));
+
+  /* O Inspector. Empurra o conteúdo, nunca cobre (§5.9.6). */
+  --drawer-width: 380px;
+
+  --sidebar-width: 232px;
+  /* Fechada ela vira um trilho: a largura de um alvo de controle e o respiro dos dois lados. */
+  --sidebar-rail-width: 40px;
+
+  /* Topbar do §5.3.1. */
+  --header-height: 48px;
+
+  /* Caps sem tracking é ilegível em 10px — assinatura visual, não enfeite. */
+  --tracking-caps: 0.06em;
+
+  --page-inset: var(--space-xl);
+
+  --sheet-width: 1100px;
+
+  /* Entre blocos de uma tela. MENOR que o inset de propósito: o ritmo vertical é
+     hierárquico, e gap entre blocos < margem da coluna que os contém. */
+  --page-gap: var(--space-base);
+
+  /*
+   * Calha do fundo da grade. FORA da escala, e o porquê é geométrico: a barra de
+   * seleção flutua a `--space-xl` (24px) do fundo e tem `--control-height-lg`
+   * (34px) de altura, mais o respiro dela. Sem a calha, a última linha da grade
+   * nasce debaixo de uma barra opaca — visível, e não clicável.
+   */
+  --grid-bottom-gutter: 96px;
+
+  /* A altura da barra de seleção medida na tela: 46px no desktop, com folga para o
+     `h-9` do celular. É o quanto o toast sobe quando a barra está aberta. */
+  --batch-bar-height: 50px;
+
+  /* O marcador redondo de cor (tipo do item, ponto do chip). 6px lia como
+     sujeira ao lado de um texto de 13px; 8px lê como marcador. */
+  --dot-size: 8px;
+
+  /* O trilho da lane: fino o bastante para ser borda, grosso o bastante para ter
+     cor. É ele que substitui a coluna "Lane" repetida em toda linha da grade. */
+  --lane-rail: 3px;
+
+  /* Apelidos, agora que `--accent` existe de verdade. Ver a ponte no topo do bloco. */
+  --control-accent: var(--accent);
+  --control-accent-ink: var(--accent-foreground);
+  --control-danger: var(--signal-error);
+  --control-danger-ink: var(--surface-card);
+  --scrim: var(--ink-nested-hover);
+}
+
+.modal__dialog {
+  --overlay: var(--surface-card);
+}
+
+/* ============================================================================
+   5. A camada de componente — os primitivos de `src/components/ui`.
+
+   POR QUE ISTO É CSS, E NÃO `className` NO TSX
+
+   Três motivos, nesta ordem:
+
+   1. PRECEDÊNCIA DE ESTADO. A lei é `pressed > selected > hover > transparente`,
+      e em CSS ela é ordem de fonte com especificidade igual — legível, e errada
+      de forma visível quando errada. Como variantes de utilitária, a mesma regra
+      vira ordem de geração do Tailwind, que ninguém revisa e ninguém testa.
+   2. IDLE É TRANSPARENTE, não uma cor. É isso que faz o mesmo botão funcionar
+      sobre canvas, card e raised sem reajuste. Um state layer de `--ink-*` só
+      compõe certo se o repouso não pintar nada.
+   3. O ORÇAMENTO DE LINHAS de `check-layering.mjs` (45 por componente) conta
+      linha fora de JSX. Mapa de variante → classe é a primeira coisa que estoura
+      esse teto, e é justamente a que não é lógica.
+
+   A camada é `components`, então QUALQUER utilitária do Tailwind passada por
+   `className` no call site ainda vence — é o escape sem preço.
+   ============================================================================ */
+
+@layer components {
+
+  /* ───────────────────────────── Campo ───────────────────────────── */
+
+  .ui-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+  }
+
+  /* Par rótulo/valor é EMPILHADO. Lado a lado, o gap horizontal compete com o
+     vertical e o ritmo do formulário para de funcionar. */
+  .ui-field__label {
+    color: var(--text-tertiary);
+    font-size: var(--control-font-size-micro);
+    font-weight: 600;
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+  }
+
+  .ui-field__error {
+    color: var(--signal-error);
+    font-size: calc(12px * var(--font-scale));
+  }
+
+  .ui-control {
+    width: 100%;
+    min-width: 0;
+    height: var(--control-height-md);
+    padding-inline: var(--space-md);
+
+    border: 0;
+    border-radius: var(--radius-control);
+    background-color: var(--surface-raised);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: var(--control-font-size);
+    line-height: 1;
+    transition: box-shadow var(--motion-hover-button) var(--ease);
+  }
+
+  .ui-control::placeholder {
+    color: var(--text-muted);
+  }
+
+  .ui-control:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 100vh var(--ink-hover);
+  }
+
+  .ui-control:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  /* O erro é a única linha que fica: um sinal, e não um contorno. */
+  .ui-control[aria-invalid='true'] {
+    box-shadow: inset 0 0 0 1px var(--signal-error);
+  }
+
+  /* Controle de barra de ferramenta: mesma caixa, um passo mais baixa. */
+  .ui-control--sm {
+    height: var(--control-height-sm);
+    width: auto;
+    padding-inline: var(--space-sm);
+  }
+
+  /* ───────────────────────────── Chip ───────────────────────────── */
+
+  /* Um ponto da cor cheia, para quando o chip quer um marcador ao lado do rótulo. */
+  .ui-chip__dot {
+    width: var(--dot-size);
+    height: var(--dot-size);
+    border-radius: var(--radius-pill);
+    background-color: var(--chip-ink);
+    flex: none;
+  }
+
+  .ui-chip--neutral {
+    --chip-fill: var(--surface-raised);
+    --chip-ink: var(--text-tertiary);
+  }
+  .ui-chip--brand {
+    --chip-fill: var(--ap-brand-soft);
+    --chip-ink: var(--ap-brand-text);
+  }
+  .ui-chip--positive {
+    --chip-fill: var(--ap-positive-soft);
+    --chip-ink: var(--ap-positive);
+  }
+  .ui-chip--caution {
+    --chip-fill: var(--ap-caution-soft);
+    --chip-ink: var(--ap-caution);
+  }
+  .ui-chip--destructive {
+    --chip-fill: var(--ap-destructive-soft);
+    --chip-ink: var(--ap-destructive);
+  }
+
+  /* ───────────────────────────── Tabela ───────────────────────────── */
+
+  .ui-table-scroll {
+    width: 100%;
+    overflow: auto;
+    /* A superfície de onde o header grudado tira a própria cor. A grade cheia é
+       plana sobre o canvas: emboxar a tela inteira num card mata a hierarquia. */
+    --table-surface: var(--surface-canvas);
+  }
+
+  .ui-table-scroll--card {
+    --table-surface: var(--surface-card);
+    border-radius: var(--radius-card);
+    background-color: var(--surface-card);
+  }
+  /* E a última linha sem traço: embaixo dela já é o fim do cartão. */
+  .ui-table-scroll--card tbody > tr:last-child > td {
+    border-bottom-color: transparent;
+  }
+
+  .ui-table {
+
+    --table-cell-pad-y: 24px;
+    --table-cell-pad-x: calc(var(--space-md) * 3);
+    --table-cell-pad-x-tight: calc(var(--space-xs) * 3);
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-family: var(--font-ui);
+    font-size: var(--control-font-size);
+    /* Número não pode dançar quando muda. Inegociável numa grade de datas. */
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+  }
+
+  .ui-table td {
+    height: var(--row-height);
+    padding: var(--table-cell-pad-y) var(--table-cell-pad-x);
+    border-bottom: 1px solid var(--surface-border);
+    text-align: start;
+    font-weight: inherit;
+    vertical-align: middle;
+  }
+
+  .ui-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    /* O `<th>` nasce centrado e com 1px de respiro no navegador: o título fica em cima do começo
+       do que ele nomeia, com o mesmo respiro das células. */
+    padding: 0 var(--table-cell-pad-x);
+    text-align: start;
+
+    height: calc(var(--control-height-md) * 1.5);
+    background-color: var(--table-surface);
+    color: var(--text-tertiary);
+    font-size: var(--control-font-size-micro);
+    font-weight: 600;
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .ui-table__sort {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  /* Duas classes: precisa vencer `.ui-table td` e `.ui-table thead th`, senão o título da coluna
+     ia para a direita e o número ficava na esquerda (a lista dos arquivos mostrou, 09/10/2026). */
+  .ui-table .ui-table__cell--numeric {
+    text-align: end;
+  }
+
+  .ui-table__cell--muted {
+    color: var(--text-tertiary);
+  }
+
+  /* Duas classes, pelo mesmo motivo do número: com uma só, `.ui-table td` ganhava. */
+  .ui-table .ui-table__cell--tight {
+    padding-inline: var(--table-cell-pad-x-tight);
+  }
+
+  /* Mesma escada de estado do botão, mesma ordem, mesma especificidade. */
+  .ui-table__row:hover > td {
+    background-color: var(--ink-hover);
+  }
+  .ui-table__row[data-selected='true'] > td {
+    background-color: var(--ink-selected);
+  }
+  .ui-table__row[data-active='true'] > td {
+    background-color: var(--ink-pressed);
+  }
+
+  .ui-table__row > td {
+    transition: background-color var(--motion-hover-row) var(--ease);
+  }
+
+  .ui-table__select {
+    opacity: 0;
+    transition: opacity var(--motion-hover-row) var(--ease);
+  }
+  .ui-table__row:hover .ui-table__select,
+  .ui-table__row:focus-within .ui-table__select,
+  .ui-table__row[data-selected='true'] .ui-table__select,
+  .ui-table--selecting .ui-table__select {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .ui-table__select {
+      opacity: 1;
+    }
+  }
+
+  /*
+   * A COLUNA GRUDADA NA PONTA — hoje, o lápis da grade.
+   *
+   * Ela existe porque a AÇÃO não pode depender da rolagem. As colunas da grade cabem no
+   * card na largura de trabalho, mas numa janela estreita a tabela estoura, e o que sai
+   * de cena primeiro é justamente a última coluna. Quando essa última coluna é a única
+   * porta da gaveta, a tela deixa de ter porta.
+   *
+   * FUNDO OPACO, e ele não pode sair da escada de estado. O que dá cor à linha é TINTA
+   * translúcida (`--ink-*`): pôr `--ink-hover` aqui deixaria o conteúdo rolar visível por
+   * baixo. A base sai de `--table-surface`, o mesmo token de que o `thead` grudado já
+   * tira a dele, e o estado entra POR CIMA como sombra interna — que é animável, então
+   * ela desbota no mesmo tempo que o resto da linha.
+   *
+   * A especificidade é (0,2,1) de propósito: a escada logo acima também é (0,2,1), e uma
+   * classe sozinha perderia dela — a célula ficaria translúcida no hover e na seleção,
+   * que é exatamente quando alguém está olhando para ela.
+   */
+  /* O CABEÇALHO E AS LINHAS também, e não só a faixa da lane: uma faxina de CSS morto em
+     06/09 levou os dois seletores junto, e o lápis passou a rolar para fora da tela — o
+     contrário do que este bloco promete. Voltou em 25/09, quando a grade travada ficou mais
+     larga que a maioria das janelas. */
+  .ui-table thead th.ui-table__cell--pin-end,
+  .ui-table__row > td.ui-table__cell--pin-end,
+  .ui-table__group > td.ui-table__cell--pin-end {
+    position: sticky;
+    inset-inline-end: 0;
+    background-color: var(--table-surface);
+
+    border-inline-start: 0;
+  }
+
+  /* O cabeçalho continua por cima de tudo; a célula do corpo passa por baixo dele. */
+  .ui-table thead th.ui-table__cell--pin-end {
+    z-index: 2;
+  }
+  .ui-table__row > td.ui-table__cell--pin-end,
+  .ui-table__group > td.ui-table__cell--pin-end {
+    z-index: 0;
+    transition: box-shadow var(--motion-hover-row) var(--ease);
+  }
+
+  .ui-table__row:hover > td.ui-table__cell--pin-end {
+    box-shadow: inset 0 0 0 100vh var(--ink-hover);
+  }
+  .ui-table__row[data-selected='true'] > td.ui-table__cell--pin-end {
+    box-shadow: inset 0 0 0 100vh var(--ink-selected);
+  }
+  .ui-table__row[data-active='true'] > td.ui-table__cell--pin-end {
+    box-shadow: inset 0 0 0 100vh var(--ink-pressed);
+  }
+
+  .ui-table--locked {
+    table-layout: fixed;
+  }
+  .ui-grid-frame {
+    container: grid-frame / inline-size;
+  }
+  /* CADA CÉLULA É O TETO DO QUE ESTÁ DENTRO DELA. O visto do checkbox do HeroUI é
+     `position: relative; z-index: 10`: sem isto, o visto da coluna INT passava POR CIMA do lápis
+     e do Item grudados quando a coluna rolava por baixo deles (segunda revisão de 25/09). As
+     células grudadas já são pilha própria (têm `z-index`); a que hospeda a tabela de handover
+     não é `.ui-table__row` e fica de fora — senão o cabeçalho dela perdia para o da Lista. */
+  .ui-grid-frame .ui-table__row > td {
+    isolation: isolate;
+  }
+  @container grid-frame (min-width: 880px) {
+
+    /* `.ui-table--frozen` é a tabela que tem coluna grudada na esquerda (a Lista e o bloco de
+       handover dentro dela). O cabeçalho sobe um degrau: a célula grudada do corpo é
+       `z-index: 1`, e sem isto ela passaria POR CIMA do cabeçalho ao rolar para baixo. O canto
+       (Item no cabeçalho) fica acima dos dois. */
+    .ui-table--frozen thead th {
+      z-index: 2;
+    }
+    .ui-table thead th.ui-table__cell--pin-start {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 3;
+    }
+    /* O cabeçalho do bloco de handover, quando gruda no topo, cobre o da Lista INTEIRO —
+       inclusive o canto do Item, que numa tela larga é mais largo que o Material. */
+    .ui-table .ui-table--frozen thead th {
+      z-index: 4;
+    }
+    .ui-table .ui-table--frozen thead th.ui-table__cell--pin-start {
+      z-index: 5;
+    }
+    .ui-table__row > td.ui-table__cell--pin-start {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background-color: var(--table-surface);
+      transition: box-shadow var(--motion-hover-row) var(--ease);
+    }
+    /* O Item gruda LOGO DEPOIS da seleção. Mesma especificidade das duas regras acima, e vem
+       depois delas: uma classe sozinha perdia para elas, e o Item grudava em cima da caixa. */
+    .ui-table thead th.ui-table__cell--pin-item,
+    .ui-table__row > td.ui-table__cell--pin-item {
+      inset-inline-start: var(--pin-start-offset, 48px);
+    }
+    .ui-table__row:hover > td.ui-table__cell--pin-start {
+      box-shadow: inset 0 0 0 100vh var(--ink-hover);
+    }
+    .ui-table__row[data-selected='true'] > td.ui-table__cell--pin-start {
+      box-shadow: inset 0 0 0 100vh var(--ink-selected);
+    }
+    .ui-table__row[data-active='true'] > td.ui-table__cell--pin-start {
+      box-shadow: inset 0 0 0 100vh var(--ink-pressed);
+    }
+
+    .ui-table__cell--pin-item::after {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 100%;
+      width: 10px;
+      pointer-events: none;
+      background: linear-gradient(to right, var(--ink-nested-hover), transparent);
+      opacity: 0;
+    }
+    @supports (animation-timeline: scroll()) {
+      .ui-table__cell--pin-item::after {
+        animation: ui-freeze-edge linear both;
+        animation-timeline: scroll(nearest inline);
+        animation-range: 0 24px;
+      }
+    }
+  }
+
+  /*
+   * Cabeçalho de grupo (§5.4.4) — o degrau MAIS ALTO da tabela.
+   *
+   * A HIERARQUIA VERTICAL, ESCRITA DE UMA VEZ, porque ela só existe na relação
+   * entre as três alturas e os três pesos:
+   *
+   *   header de coluna   28px · 10px caps  · 600 · terciário  ← chrome, o mais quieto
+   *   LINHA               30px · 13px       · 400 · primário   ← o conteúdo
+   *   header de grupo     34px · 13px       · 700 · primário   ← a estrutura
+   *
+   * Antes os três tinham peso parecido e o grupo era o MENOR dos três (28px,
+   * 12px, secundário): a faixa que deveria organizar a tela era mais tímida do
+   * que as linhas que ela organiza, e o olho não achava onde um grupo começa.
+   * O grupo é o único que sobe em altura, tamanho e peso ao mesmo tempo — e o
+   * header de coluna continua quieto de propósito: caps de 10px é assinatura de
+   * chrome, e chrome que grita compete com o dado.
+   */
+
+  .ui-table__group > td {
+    padding-top: 44px;
+
+    padding-inline: 0;
+    background-color: transparent;
+    color: var(--text-primary);
+    /* Mais 20% sobre a escala global: o nome da lane é a divisória, e ele tem que ser
+       lido de longe, sem o olho procurar. */
+    font-size: calc(13px * var(--font-scale) * 1.2);
+    font-weight: 700;
+  }
+
+  /* A primeira lane não tem de quem se separar. */
+  .ui-table__group:first-child > td {
+    padding-top: 0;
+  }
+
+  .ui-table__group-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    height: var(--control-height-lg);
+    padding-inline: var(--space-base);
+    background-color: var(--surface-raised);
+    /* Sem canto: uma faixa que vai de borda a borda não tem canto para arredondar, e o
+       arredondado só existia porque ela era um bloco flutuando dentro da célula. */
+  }
+  /* Na grade travada o nome da lane anda com a rolagem lateral, como o Item das linhas: a
+     faixa cinza continua de ponta a ponta, e o que gruda é só o que se lê. */
+  .ui-table--frozen .ui-table__group-bar > :first-child {
+    position: sticky;
+    inset-inline-start: var(--space-base);
+  }
+
+  .ui-table__group > td.ui-table__cell--pin-end {
+    padding-inline: 0;
+  }
+  .ui-table__group-bar--tail {
+    display: block;
+    height: var(--control-height-lg);
+    background-color: var(--surface-raised);
+  }
+
+  .ui-table__group-bar--tail-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ui-table__row--laned > td:first-child {
+    border-inline-start: var(--lane-rail) solid var(--lane-color, transparent);
+  }
+
+  /* O sumário é metadado do header: mesmo bloco, um degrau abaixo em tamanho,
+     peso e tinta. Número de item e faixa de data não podem dançar. */
+  .ui-table__group-summary {
+    margin-inline-start: auto;
+    /* O resumo tem a largura dele: quem encolhe é o nome da lane, que rola por dentro do
+       campo. Sem isto um nome longo quebrava o resumo em duas linhas, fora da faixa. */
+    flex-shrink: 0;
+    white-space: nowrap;
+    color: var(--text-tertiary);
+    font-size: calc(12px * var(--font-scale));
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * Célula editável. Ela ocupa a célula inteira e é transparente em repouso —
+   * o que denuncia que dá para editar é o hover, não uma borda permanente:
+   * quarenta bordas numa tela é uma tela de formulário, não uma grade.
+   */
+
+  .ui-cell-input {
+    width: 100%;
+    height: calc(var(--row-height) - 2px);
+    padding-inline: var(--space-xs);
+    margin-inline: calc(var(--space-xs) * -1);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: inherit;
+  }
+
+  .ui-cell-input:hover:not(:disabled) {
+    border-color: var(--surface-border);
+  }
+
+  .ui-cell-input:focus {
+    background-color: var(--surface-card);
+    border-color: var(--surface-border);
+  }
+
+  /* A célula que é a IDENTIDADE da linha (o nome do item). Meio degrau de peso,
+     e só ela: é o que faz a linha ter um começo em vez de onze campos iguais.
+     Peso, e não tamanho — mudar o tamanho quebraria a linha de base da linha. */
+  .ui-cell-input--title {
+    font-weight: 500;
+  }
+
+  /* ───────────────────────── Página de leitura ───────────────────────── */
+
+  .ui-sheet {
+    width: min(var(--sheet-width), calc(100vw - var(--space-2xl)));
+    margin-inline: auto;
+  }
+
+  /* O card de bloco. Mesma tripla de `.ui-dialog` — borda, raio de painel, superfície
+     de card — porque as duas coisas são a mesma: uma superfície que se destaca do fundo. */
+
+  .ui-card {
+    border-radius: var(--radius-card);
+    background-color: var(--surface-card);
+  }
+
+  /* ───────────────────────── Diálogo e gaveta ───────────────────────── */
+
+  .ui-dialog {
+    width: min(560px, calc(100vw - var(--space-2xl)));
+    max-height: calc(100dvh - var(--space-2xl));
+    /*
+     * COLUNA FLEX, e sem isto o `overflow: auto` do corpo é decoração.
+     *
+     * Em `display: block` o corpo cresce até o tamanho do conteúdo e o `max-height` do
+     * painel só CORTA o que passa — então o rodapé some por baixo em vez de o corpo
+     * rolar. Medido no `<DelayDialog>`: corpo pedindo 743px, `scrollHeight` igual ao
+     * `clientHeight` (ou seja, rolagem nenhuma) e os três botões fora da tela.
+     *
+     * Como coluna, cabeçalho e rodapé ficam no tamanho deles e o corpo recebe o resto —
+     * que é o contrato que `.ui-dialog__body { overflow: auto }` sempre quis ter.
+     */
+    display: flex;
+    flex-direction: column;
+
+    margin: auto;
+    padding: 0;
+
+    border: 0;
+    border-radius: var(--radius-panel);
+    background-color: var(--surface-card);
+    box-shadow: var(--shadow-float);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: var(--control-font-size);
+  }
+
+  .ui-dialog--sm {
+    width: min(420px, calc(100vw - var(--space-2xl)));
+  }
+
+  .ui-dialog::backdrop {
+    background-color: var(--scrim);
+    backdrop-filter: blur(2px);
+  }
+
+  .ui-dialog__foot {
+    display: flex;
+    align-items: center;
+    gap: var(--space-base);
+    padding: var(--space-base) var(--space-lg);
+  }
+
+  /* Cabeçalho, corpo e rodapé se separam por ar, não por régua. */
+  .ui-dialog__head {
+    flex-shrink: 0;
+  }
+
+  .ui-dialog__foot {
+    justify-content: flex-end;
+    /*
+     * QUEBRA EM VEZ DE ESPREMER. Três ações num painel de 420px pedem 530 — sem quebra,
+     * o flex encolhe os três e os rótulos ficam apertados contra a borda do botão.
+     * Quebrando, a ação secundária desce para a própria linha e ninguém perde texto.
+     */
+    flex-wrap: wrap;
+    row-gap: var(--space-xs);
+    /* Cabeçalho e rodapé não encolhem: quem cede altura é o corpo. */
+    flex-shrink: 0;
+  }
+
+  /* Barlow nunca abaixo de 18px — e é por isso que título de diálogo é 18. */
+  .ui-dialog__title {
+    flex: 1;
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .ui-dialog__body {
+    padding: var(--space-lg);
+    overflow: auto;
+    /* O corpo é quem encolhe. `min-height: 0` porque um filho de flex não encolhe abaixo
+       do conteúdo sem isso — a regra que faz `overflow` funcionar dentro de um flex. */
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .ui-drawer {
+    flex: none;
+    width: 0;
+    overflow: hidden;
+    transition: width var(--motion-layout) var(--ease);
+  }
+
+  .ui-drawer[data-open='true'] {
+    width: var(--drawer-width);
+  }
+
+  .ui-drawer__panel {
+    display: flex;
+    flex-direction: column;
+    width: var(--drawer-width);
+    height: 100%;
+    background-color: var(--surface-panel);
+
+    box-shadow: var(--shadow-float);
+  }
+
+  .ui-drawer__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    height: var(--header-height);
+    padding-inline: var(--space-base);
+  }
+
+  .ui-drawer__title {
+    flex: 1;
+    margin: 0;
+    font-size: var(--control-font-size);
+    font-weight: 600;
+  }
+
+  .ui-drawer__body {
+    flex: 1;
+    padding: var(--space-lg) var(--space-base);
+    overflow: auto;
+  }
+
+  /* ───────────────────────────── Toast ───────────────────────────── */
+
+  html:has([data-batch-bar]) .toast-region--bottom {
+    bottom: calc(var(--space-xl) + var(--batch-bar-height) + var(--space-md));
+    transition: bottom var(--motion-reveal) var(--ease);
+  }
+
+  .ui-toast-viewport {
+    position: fixed;
+    inset-block-end: var(--space-lg);
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    width: min(420px, calc(100vw - var(--space-xl)));
+    pointer-events: none;
+  }
+
+  .ui-toast {
+    display: flex;
+    align-items: center;
+    gap: var(--space-base);
+    padding: var(--space-md) var(--space-base);
+    border: 0;
+    border-radius: var(--radius-card);
+    background-color: var(--surface-raised);
+    box-shadow: var(--shadow-float);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: var(--control-font-size);
+    pointer-events: auto;
+    animation: ui-toast-in var(--motion-reveal) var(--ease);
+  }
+
+  @keyframes ui-toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--space-md));
+    }
+  }
+
+  /* ───────────────────────── Gatilho de menu ───────────────────────── */
+
+  .dropdown__trigger.button {
+    display: inline-flex;
+  }
+
+  /* ───────────────────────── Estado vazio ───────────────────────── */
+
+  .ui-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-md);
+    padding: var(--space-2xl) var(--space-lg);
+    text-align: center;
+    color: var(--text-tertiary);
+  }
+
+  .ui-empty__icon {
+    color: var(--text-muted);
+    font-size: calc(24px * var(--font-scale));
+    line-height: 1;
+  }
+
+  .ui-empty__title {
+    margin: 0;
+    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: calc(18px * var(--font-scale));
+    font-weight: 600;
+  }
+
+  .ui-empty__body {
+    max-width: 44ch;
+    margin: 0;
+    font-size: var(--control-font-size);
+  }
+
+  /* ───────────────────────── Casca do app ───────────────────────── */
+
+  .ui-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* O inset da topbar é o MESMO da coluna de conteúdo: a marca e a primeira
+     coluna da grade caem na mesma vertical, e a tela ganha uma borda esquerda só. */
+  .ui-shell__header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-base);
+    flex: none;
+    height: var(--header-height);
+    padding-inline: var(--page-inset);
+
+    background-color: var(--surface-panel);
+  }
+
+  /*
+   * O GATILHO DA CONTA. Um avatar de 26px e mais nada — o menu que ele abre carrega o
+   * nome, o tema e o Sign out. O anel de foco existe porque ele é o ÚNICO alvo do canto
+   * agora: perder o foco nele é perder o caminho para sair do produto pelo teclado.
+   */
+  .ui-shell__account-trigger {
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+  }
+  .ui-shell__account-trigger:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /*
+   * A marca é o ícone do app (`ui/app-mark.tsx`, desde 16/10/2026; antes, a palavra "Rende") — o
+   * tamanho vem do componente, e o que sobra aqui é não deixar a barra espremer o ícone.
+   */
+  .ui-shell__brand {
+    flex: 0 0 auto;
+  }
+
+  html[data-client='desktop']:not([data-platform='win']) .ui-shell::before {
+    content: '';
+    flex: none;
+    height: 28px;
+    background-color: var(--surface-canvas);
+    -webkit-app-region: drag;
+  }
+  html[data-client='desktop'][data-fullscreen='true'] .ui-shell::before {
+    display: none;
+  }
+  html[data-client='desktop']:not([data-platform='win']) .ui-shell__header {
+    -webkit-app-region: drag;
+  }
+  html[data-client='desktop'] :is(a, button, input, select, textarea, [role='button'], [role='menuitem'], [contenteditable]) {
+    -webkit-app-region: no-drag;
+  }
+  /* Nas telas SEM o topo (login, consentimento, download) a mesma faixa, fixa no topo. */
+  html[data-client='desktop']:not([data-platform='win']) body:not(:has(.ui-shell))::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: 28px;
+    -webkit-app-region: drag;
+  }
+
+  html[data-client='desktop'] .ui-web-only {
+    display: none !important;
+  }
+
+  html[data-client='lite'] :is(.ui-shell__brand, .ui-shell__theme, .ui-web-only) {
+    display: none !important;
+  }
+  html[data-client='lite'] .ui-shell__header {
+    border-color: transparent !important;
+  }
+
+  @media (min-width: 768px) {
+    html[data-client='lite']:has(.ui-shell),
+    html[data-client='lite']:has(.ui-shell) body {
+      background: transparent !important;
+    }
+    html[data-client='lite'] body:has(.ui-shell)::before {
+      content: '';
+      position: fixed;
+      z-index: -1;
+      pointer-events: none;
+      position-visibility: always;
+      position-anchor: --rende-glass;
+      top: anchor(top, 0px);
+      left: anchor(left, 0px);
+      right: anchor(right, 100%);
+      bottom: anchor(bottom, 100%);
+      border-radius: var(--radius-lite-panel);
+      box-shadow: 0 0 0 200vmax var(--surface-canvas);
+    }
+    /* O `!important` vence o `bg-card` e o `rounded-surface` do utilitário no cartão. */
+    html[data-client='lite'] [data-side-frame] {
+      anchor-name: --rende-glass;
+      background-color: var(--lite-glass) !important;
+      box-shadow: var(--lite-glass-halo) !important;
+      border-radius: var(--radius-lite-panel) !important;
+    }
+  }
+
+  .ui-shell__spacer {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ui-shell__body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .ui-shell__main {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+  }
+
+  .ui-shell__sidebar {
+    flex: none;
+    width: var(--sidebar-width);
+    margin: var(--space-md) 0 var(--space-lg) var(--space-lg);
+    overflow-y: auto;
+    border-radius: var(--radius-card);
+    background-color: var(--surface-card);
+  }
+  .ui-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    padding: var(--space-md) var(--space-xs);
+  }
+  /* O título é o caps do cabeçalho de coluna — o degrau mais quieto — e leva a `/projects`. */
+  .ui-sidebar__title,
+  .ui-sidebar__client {
+    padding-inline: var(--space-md);
+    color: var(--text-tertiary);
+    font-size: var(--control-font-size-micro);
+    font-weight: 600;
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+  .ui-sidebar__title:hover {
+    color: var(--text-primary);
+  }
+  .ui-sidebar__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2xs);
+  }
+  .ui-sidebar__list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-sidebar__item {
+    display: block;
+    overflow: hidden;
+    padding: var(--space-xs) var(--space-md);
+    border-radius: var(--radius-control);
+    color: var(--text-secondary);
+    font-size: calc(13px * var(--font-scale));
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: background-color var(--motion-hover-row) var(--ease);
+  }
+  .ui-sidebar__item:hover {
+    background-color: var(--ink-hover);
+    color: var(--text-primary);
+  }
+  .ui-sidebar__item[aria-current='page'] {
+    background-color: var(--ink-selected);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  /* Em espera ou entregue: continua ali, um degrau abaixo. */
+  .ui-sidebar__item[data-status] {
+    color: var(--text-muted);
+  }
+  .ui-sidebar__empty {
+    margin: 0;
+    padding-inline: var(--space-md);
+    color: var(--text-muted);
+    font-size: calc(12px * var(--font-scale));
+  }
+
+  .ui-shell__sidebar[data-open='false'] {
+    width: var(--sidebar-rail-width);
+    overflow: hidden;
+  }
+  .ui-sidebar__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding-inline-end: var(--space-2xs);
+  }
+  .ui-sidebar__toggle,
+  .ui-sidebar__rail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+  }
+  .ui-sidebar__toggle {
+    flex: none;
+    width: var(--control-height-md);
+    height: var(--control-height-md);
+  }
+  .ui-sidebar__rail {
+    align-items: flex-start;
+    width: 100%;
+    height: 100%;
+    padding-top: var(--space-md);
+    border-radius: 0;
+  }
+  .ui-sidebar__toggle:hover,
+  .ui-sidebar__rail:hover {
+    background-color: var(--ink-hover);
+    color: var(--text-primary);
+  }
+  .ui-sidebar__toggle:focus-visible,
+  .ui-sidebar__rail:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  /* Avatar é chrome quieto, e chrome quieto NUNCA é acento — acento gasto em
+     metadado achata a leitura da hierarquia real. */
+  .ui-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--control-height-md);
+    height: var(--control-height-md);
+    border-radius: var(--radius-pill);
+    background-color: var(--surface-raised);
+    color: var(--text-secondary);
+    font-size: calc(11px * var(--font-scale));
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  /* ───────────────────────── A coluna de conteúdo ───────────────────────── */
+
+  /*
+   * `.ui-page` é o ritmo de uma tela inteira, e existe para NÃO ser escolhido de
+   * novo a cada rota. Antes de existir, `/projects` era `p-lg` com `gap-base`, a
+   * grade era `px-6` e `/config` era `px-base`: três margens para o mesmo
+   * produto, e a diferença aparece exatamente quando se navega entre elas.
+   *
+   * Duas medidas, e a relação entre elas é a regra: a margem da coluna
+   * (`--page-inset`) é MAIOR que o gap entre os blocos dela (`--page-gap`). Se as
+   * duas empatam, o conteúdo parece colado na borda e solto no meio.
+   *
+   * `min-height: 0` porque toda tela daqui tem uma tabela rolando por dentro: sem
+   * ele o filho de altura automática estoura o flex e o scroll vai para a janela.
+   */
+  .ui-page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    gap: var(--page-gap);
+    padding: var(--page-inset);
+  }
+
+  /* A barra de filtro e ação no topo de uma tela. Ela quebra em telas estreitas,
+     e o gap dela é o mesmo dos blocos: dentro de uma barra, ainda é bloco. */
+  .ui-page__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--page-gap);
+  }
+
+  /* ───────────────────────── Movimento reduzido ───────────────────────── */
+
+  /*
+   * Uma pessoa que pediu menos movimento ao sistema operacional pediu ao produto
+   * inteiro. Aqui é o único lugar que precisa saber disso.
+   */
+  @media (prefers-reduced-motion: reduce) {
+    .ui-toast {
+      transition-duration: 0.01ms;
+      animation-duration: 0.01ms;
+    }
+  }
+}
+
+/* A sombra da borda do congelado da grade — ver `.ui-table__cell--pin-item::after`. */
+@keyframes ui-freeze-edge {
+  to {
+    opacity: 1;
+  }
+}

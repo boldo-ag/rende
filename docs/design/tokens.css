@@ -1,0 +1,513 @@
+
+
+@font-face{font-family:"Inter";src:url("/fonts/Inter-latin.woff2")format("woff2");font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Inter";src:url("/fonts/Inter-latin-ext.woff2")format("woff2");font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+/* A fonte de código é a do sistema (`ui-monospace`): não há `@font-face` para ela. */
+@font-face{font-family:"Barlow";src:url("/fonts/Barlow-SemiBold.woff2")format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Barlow";src:url("/fonts/Barlow-Bold.woff2")format("woff2");font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:"Barlow";src:url("/fonts/Barlow-ExtraBold.woff2")format("woff2");font-weight:800;font-style:normal;font-display:swap}
+/* 600 E 700 no mesmo arquivo: o redesenho de 10/10/2026 pede Barlow Condensed 700 nos números
+   grandes, e o BarlowCondensed-Bold.woff2 ainda não está em /public/fonts. Declarar a faixa evita
+   o negrito falso que o navegador inventa; quando o arquivo chegar, ele ganha a própria linha. */
+@font-face{font-family:"Barlow Condensed";src:url("/fonts/BarlowCondensed-SemiBold.woff2")format("woff2");font-weight:600 700;font-style:normal;font-display:swap}
+
+:root {
+
+  --company-purple-vivid: #6354E3;
+  --company-purple:       #635FB7;
+  --company-purple-alt:   #6561B9;
+  --company-magenta:      #7E3E92;
+  --company-indigo:       #3E3D88;
+  --company-plum:         #4D2B53;
+  --company-navy:         #282959;
+  --company-plum-deep:    #2F1634;
+  --company-blue-light:   #0096FF;
+  --company-blue:         #0070CC;
+  --company-blue-deep:    #00468D;
+  --company-lime:         #81EF30;
+  --company-green:        #66E100;
+  --company-green-deep:   #319C00;
+  --company-white:        #F4F5F6;
+  --company-black:        #100F10;
+
+  --company-brand-green1:   #4DF200;
+  --company-brand-green2:   #00E400;
+  --company-brand-green3:   #009F00;
+  --company-brand-blue1:    #0099FF;
+  --company-brand-blue2:    #0072D3;
+  --company-brand-blue3:    #004792;
+  --company-brand-purple1:  #6661BF;
+  --company-brand-purple2:  #3E3D8D;
+  --company-brand-purple3:  #28295C;
+  --company-brand-magenta1: #883997;
+  --company-brand-magenta2: #532955;
+  --company-brand-magenta3: #331436;
+  --company-brand-white:    #F3F4F6;
+  --company-brand-black:    #100F10;
+
+  --company-system-yellow1: #FDDE05;
+  --company-system-yellow2: #FFA800;
+  --company-system-yellow3: #F86A00;
+  --company-system-red1:    #EC0650;
+  --company-system-red2:    #BA003A;
+  --company-system-red3:    #740024;
+
+  /* ---------- semantic · surface — the ladder. Each nesting climbs ONE step, never skips ---------- */
+  --surface-canvas:              #F5F6F8;
+  --surface-panel:               #F5F6F8;
+  --surface-card:                #FFFFFF;
+  --surface-raised:              #ECEEF1;
+  /* #E3E5E9 desde o redesenho de 10/10/2026 (o `afundado` claro do Claude Design); era #D0D1D2. */
+  --surface-sunken:              #E3E5E9;
+  --surface-border:              #DCDEE3;
+
+  /* ---------- semantic · text — four levels, nothing else ---------- */
+  --text-primary:                #1A1B1E;
+  --text-secondary:              rgb(0 0 0 / .82);
+  --text-tertiary:               #5E6068;
+  --text-muted:                  rgb(0 0 0 / .40);
+
+  /* ---------- semantic · state overlay — INK, never a surface. pressed > selected > hover ---------- */
+  --ink-hover:                   rgb(0 0 0 / .05);
+  --ink-selected:                rgb(0 0 0 / .08);
+  --ink-pressed:                 rgb(0 0 0 / .12);
+  --ink-hover-subtle:            rgb(0 0 0 / .04);
+  --ink-nested-hover:            rgb(0 0 0 / .06);
+
+  /* ---------- semantic · signal. `--signal-warning` is the app ACCENT (purple) under an old
+     name, not a warning: the real warning is `--signal-attention` ---------- */
+  --signal-success:              #027601;
+  --signal-error:                #BA003A;
+  --signal-warning:              #6354E3;
+  --signal-attention:            #B14500;
+
+  --signal-error-soft:           #FEEEF3;
+
+  --signal-error-ink:            #FFFFFF;
+
+  --signal-warning-ink:          #FFFFFF;
+
+  --milestone-review:            #E0DDF9;
+  --milestone-review-ink:        #5B4AD9;
+  --milestone-review-edge:       #B9B2F2;
+  --milestone-feedback:          #E5D8E9;
+  --milestone-feedback-ink:      #7E3E92;
+  --milestone-feedback-edge:     #C5A8CE;
+  --milestone-deadline:          #F4D6D5;
+  --milestone-deadline-ink:      #BA211E;
+  --milestone-deadline-edge:     #E6A3A0;
+  --milestone-delivery:          #D2E8DB;
+  --milestone-delivery-ink:      #007437;
+  --milestone-delivery-edge:     #9ACCAE;
+  --milestone-milestone:         #CCE2F5;
+  --milestone-milestone-ink:     #0262B3;
+  --milestone-milestone-edge:    #8CBFE8;
+  --milestone-delay:             #E4E5E7;
+  --milestone-delay-ink:         #61646E;
+  --milestone-delay-edge:        #C2C4C8;
+
+  --milestone-handover:          var(--milestone-milestone);
+  --milestone-handover-ink:      var(--milestone-milestone-ink);
+  --milestone-handover-edge:     var(--milestone-milestone-edge);
+
+  --holiday-chip:                #3E4045;
+  --holiday-chip-ink:            #ECEEF1;
+  --holiday-chip-edge:           #53555C;
+  --holiday-column:              rgb(0 0 0 / .04);
+  --holiday-hatch:               #C3C6CE;
+  --weekend-column:              rgb(0 0 0 / .022);
+  --weekend-hatch:               #CBCED5;
+
+  --gantt-past-filter:           grayscale(1);
+  --gantt-past-veil:             color-mix(in srgb, var(--surface-canvas) 55%, transparent);
+  --today-column:                rgb(99 84 227 / .09);
+  --today-tick:                  #6354E3;
+  --owner-agency:                #6354E3;
+  --owner-client:                #0070CC;
+
+  --gantt-compare-ink:           #CC6A12;
+  /* O TEXTO do crachá (`+5d`) na mesma família, um degrau mais escuro no claro: o crachá
+     é texto de 10px, e texto pequeno pede 4,5:1 — o #CC6A12 do traço dá 3,7:1 no branco,
+     que serve para uma linha e não para uma letra. #B25A0A dá 4,8:1. */
+  --gantt-compare-text:          #B25A0A;
+
+  --link-drive:                  #1A73E8;
+  --link-doc:                    #4285F4;
+  --link-sheet:                  #0F9D58;
+  --link-slides:                 #F4B400;
+  --link-figma:                  #A259FF;
+  --link-frameio:                #5B53FF;
+  --link-video:                  #FF0000;
+  --link-dropbox:                #0061FF;
+  --link-wetransfer:             #409FFF;
+  --link-generic:                var(--text-muted);
+
+  /* ---------- semantic · phase type — the bars. Chroma capped at 0.105:
+     a bar is background. Depth separates them, never an invented hue. ------ */
+  --phase-pre-production:              #6C6BB0;
+  --phase-pre-production-ink:          #FFFFFF;
+  --phase-production:            #4477B0;
+  --phase-production-ink:        #FFFFFF;
+  --phase-post:                  #204D85;
+  --phase-post-ink:              #FFFFFF;
+  --phase-finishing:             #528346;
+  --phase-finishing-ink:         #FFFFFF;
+  --phase-additional:            #673B75;
+  --phase-additional-ink:        #FFFFFF;
+  --phase-other:                 #72747E;
+  --phase-other-ink:             #FFFFFF;
+
+  --status-to-do:                #C4C4C4;
+  --status-to-do-ink:            #1A1B1E;
+  --status-in-progress:          #FDAB3D;
+  --status-in-progress-ink:      #1A1B1E;
+  --status-waiting-material:     #784BD1;
+  --status-waiting-material-ink: #FFFFFF;
+  --status-in-approval:          #579BFC;
+  --status-in-approval-ink:      #1A1B1E;
+  --status-done:                 #00C875;
+  --status-done-ink:             #1A1B1E;
+  --status-blocked:              #DF2F4A;
+  --status-blocked-ink:          #FFFFFF;
+
+  --status-cancelled:            #8A8F98;
+  --status-cancelled-ink:        #FFFFFF;
+  /* A Checklist tem quatro estados, dois deles com nome próprio:
+     `priority` pinta como o vermelho de alerta (plano §6.5: priority → danger) e
+     `completed` é o mesmo verde do Done — o olho não precisa aprender uma cor nova. */
+  --status-priority:             #DF2F4A;
+  --status-priority-ink:         #FFFFFF;
+  --status-completed:            #00C875;
+  --status-completed-ink:        #1A1B1E;
+
+  /* ---------- semantic · type. THE RULE: Barlow never below 18px. ---------- */
+
+  --font-scale: 1.25;
+
+  --density-scale: 1.15;
+
+  /* A Inter pelo nome, e o sistema só enquanto ela carrega (22/12/2026, etapa 8a): a mesma letra em todo lugar. */
+  --font-display: "Barlow", "Inter", system-ui, sans-serif;
+  --font-ui:      "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-rail:    "Barlow Condensed", "Barlow", "Inter", system-ui, sans-serif;
+  --font-doc:     var(--font-ui);
+  --font-mono:    "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
+
+  /* ---------- semantic · space — 4pt-aware, not 4pt-pure ---------- */
+  --space-2xs: 2px;   --space-xs: 4px;    --space-sm: 6px;    --space-md: 8px;
+  --space-base: 12px; --space-lg: 16px;   --space-xl: 24px;   --space-2xl: 32px;
+
+  --radius-tiny: 4px; --radius-small: 8px; --radius-row: 10px;
+  --radius-card: 16px; --radius-composer: 22px; --radius-panel: 28px; --radius-pill: 999px;
+
+  --radius-control: var(--radius-pill);
+
+  --radius-gantt: var(--radius-pill);
+
+  --shadow-lift: 0 4px 8px rgb(0 0 0 / 0.22);
+
+  /* ---------- semantic · motion — pick the ROLE, never a duration.
+     Nothing below ~100ms for content: an animation nobody perceives spends
+     frames and delivers nothing. ---------- */
+  --motion-press: 90ms;    --motion-hover-row: 120ms;  --motion-hover-button: 140ms;
+  --motion-reveal: 180ms;  --motion-layout: 240ms;     --motion-scroll: 320ms;
+  --ease: cubic-bezier(.25,.1,.25,1);
+
+  --lite-glass: color-mix(in srgb, var(--surface-panel) 65%, transparent);
+  --lite-glass-halo:
+    0 0 14px rgb(0 0 0 / .12),
+    0 0 3px rgb(0 0 0 / .06);
+  --radius-lite-panel: 40px;
+  --radius-lite-row: 10px;
+}
+
+/* Dark — the OS preference wins, unless the user explicitly chose light. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface-canvas:              #222326;
+    --surface-panel:               #222326;
+    --surface-card:                #2A2B2F;
+    --surface-raised:              #32333A;
+    --surface-sunken:              #1D1E20;
+    --surface-border:              #43444D;
+    --text-primary:                #E7E8E9;
+    --text-secondary:              rgb(242 242 242 / .85);
+    --text-tertiary:               #9A9CA4;
+    --text-muted:                  rgb(242 242 242 / .45);
+    --ink-hover:                   rgb(255 255 255 / .05);
+    --ink-selected:                rgb(255 255 255 / .10);
+    --ink-pressed:                 rgb(255 255 255 / .14);
+    --ink-hover-subtle:            rgb(255 255 255 / .03);
+    --ink-nested-hover:            rgb(0 0 0 / .20);
+    --signal-success:              #4DF200;
+    --signal-error:                #FF7585;
+    --signal-warning:              #9B9DFF;
+    --signal-attention:            #FDDE05;
+    --signal-error-soft:           #302129;
+    --signal-error-ink:            #17181B;
+    --signal-warning-ink:          #17181B;
+    
+
+    --milestone-review:            #39365E;
+    --milestone-review-ink:        #9B9DFF;
+    --milestone-review-edge:       #48408D;
+    --milestone-feedback:          #403049;
+    --milestone-feedback-ink:      #CA86E0;
+    --milestone-feedback-edge:     #563562;
+    --milestone-deadline:          #532D2E;
+    --milestone-deadline-ink:      #FF796B;
+    --milestone-deadline-edge:     #7C2F2D;
+    --milestone-delivery:          #274536;
+    --milestone-delivery-ink:      #5AC179;
+    --milestone-delivery-edge:     #245E3D;
+    --milestone-milestone:         #1F3D58;
+    --milestone-milestone-ink:     #5DA9FE;
+    --milestone-milestone-edge:    #144F81;
+    --milestone-delay:             #3E4045;
+    --milestone-delay-ink:         #A8ACB6;
+    --milestone-delay-edge:        #53555C;
+
+    /* ---------- semantic · holiday — a inversao continua sendo a regra: no
+       escuro o chip AFUNDA abaixo do canvas em vez de subir acima dele. ------ */
+    --holiday-chip:                #141519;
+    --holiday-chip-ink:            #B9BCC5;
+    --holiday-chip-edge:           #43444D;
+    --gantt-past-filter:           grayscale(1);
+    --gantt-past-veil:             color-mix(in srgb, var(--surface-canvas) 62%, transparent);
+    --today-column:                rgb(155 157 255 / .13);
+    --today-tick:                  #9B9DFF;
+    --owner-agency:                #9B9DFF;
+    --owner-client:                #0096FF;
+    --gantt-compare-ink:           #F59E4B;
+    --gantt-compare-text:          #F59E4B;
+    --lite-glass-halo:
+      0 0 14px rgb(0 0 0 / .28),
+      0 0 3px rgb(0 0 0 / .14);
+    --holiday-column:              rgb(255 255 255 / .045);
+    --holiday-hatch:               #4F515A;
+    --weekend-column:              rgb(255 255 255 / .026);
+    --weekend-hatch:               #45464F;
+    
+    /* ---------- semantic · phase type — the bars. Chroma capped at 0.105:
+       a bar is background. Depth separates them, never an invented hue. ------ */
+    --phase-pre-production:              #7D7DC3;
+    --phase-pre-production-ink:          #1A1B1E;
+    --phase-production:            #5689C4;
+    --phase-production-ink:        #1A1B1E;
+    --phase-post:                  #315F97;
+    --phase-post-ink:              #FFFFFF;
+    --phase-finishing:             #639657;
+    --phase-finishing-ink:         #1A1B1E;
+    --phase-additional:            #794C87;
+    --phase-additional-ink:        #FFFFFF;
+    --phase-other:                 #838590;
+    --phase-other-ink:             #1A1B1E;
+  }
+}
+
+/* Dark — an explicit user choice wins over the OS. */
+:root[data-theme="dark"] {
+
+  --signal-warning-ink:          #17181B;
+  --surface-canvas:              #222326;
+  --surface-panel:               #222326;
+  --surface-card:                #2A2B2F;
+  --surface-raised:              #32333A;
+  --surface-sunken:              #1D1E20;
+  --surface-border:              #43444D;
+  --text-primary:                #E7E8E9;
+  --text-secondary:              rgb(242 242 242 / .85);
+  --text-tertiary:               #9A9CA4;
+  --text-muted:                  rgb(242 242 242 / .45);
+  --ink-hover:                   rgb(255 255 255 / .05);
+  --ink-selected:                rgb(255 255 255 / .10);
+  --ink-pressed:                 rgb(255 255 255 / .14);
+  --ink-hover-subtle:            rgb(255 255 255 / .03);
+  --ink-nested-hover:            rgb(0 0 0 / .20);
+  --signal-success:              #4DF200;
+  --signal-error:                #FF7585;
+  --signal-warning:              #9B9DFF;
+  --signal-attention:            #FDDE05;
+  --signal-error-soft:           #302129;
+  --signal-error-ink:            #17181B;
+  
+
+  --milestone-review:            #39365E;
+  --milestone-review-ink:        #9B9DFF;
+  --milestone-review-edge:       #48408D;
+  --milestone-feedback:          #403049;
+  --milestone-feedback-ink:      #CA86E0;
+  --milestone-feedback-edge:     #563562;
+  --milestone-deadline:          #532D2E;
+  --milestone-deadline-ink:      #FF796B;
+  --milestone-deadline-edge:     #7C2F2D;
+  --milestone-delivery:          #274536;
+  --milestone-delivery-ink:      #5AC179;
+  --milestone-delivery-edge:     #245E3D;
+  --milestone-milestone:         #1F3D58;
+  --milestone-milestone-ink:     #5DA9FE;
+  --milestone-milestone-edge:    #144F81;
+  --milestone-delay:             #3E4045;
+  --milestone-delay-ink:         #A8ACB6;
+  --milestone-delay-edge:        #53555C;
+
+  /* ---------- semantic · holiday — a inversao continua sendo a regra: no
+     escuro o chip AFUNDA abaixo do canvas em vez de subir acima dele. ------ */
+  --holiday-chip:                #141519;
+  --holiday-chip-ink:            #B9BCC5;
+  --holiday-chip-edge:           #43444D;
+  --gantt-past-filter:           grayscale(1);
+  --gantt-past-veil:             color-mix(in srgb, var(--surface-canvas) 62%, transparent);
+  --today-column:                rgb(155 157 255 / .13);
+  --today-tick:                  #9B9DFF;
+  --owner-agency:                #9B9DFF;
+  --owner-client:                #0096FF;
+  --gantt-compare-ink:           #F59E4B;
+  --gantt-compare-text:          #F59E4B;
+  --lite-glass-halo:
+    0 0 14px rgb(0 0 0 / .28),
+    0 0 3px rgb(0 0 0 / .14);
+  --holiday-column:              rgb(255 255 255 / .045);
+  --holiday-hatch:               #4F515A;
+  --weekend-column:              rgb(255 255 255 / .026);
+  --weekend-hatch:               #45464F;
+  
+  /* ---------- semantic · phase type — the bars. Chroma capped at 0.105:
+     a bar is background. Depth separates them, never an invented hue. ------ */
+  --phase-pre-production:              #7D7DC3;
+  --phase-pre-production-ink:          #1A1B1E;
+  --phase-production:            #5689C4;
+  --phase-production-ink:        #1A1B1E;
+  --phase-post:                  #315F97;
+  --phase-post-ink:              #FFFFFF;
+  --phase-finishing:             #639657;
+  --phase-finishing-ink:         #1A1B1E;
+  --phase-additional:            #794C87;
+  --phase-additional-ink:        #FFFFFF;
+  --phase-other:                 #838590;
+  --phase-other-ink:             #1A1B1E;
+}
+
+:root {
+  --shadow-float:
+    0 0 12px rgb(0 0 0 / .1),
+    0 0 24px rgb(0 0 0 / .045),
+    0 0 36px rgb(0 0 0 / .045),
+    0 0 48px rgb(0 0 0 / .045);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --shadow-float:
+      0 0 12px rgb(0 0 0 / .2),
+      0 0 24px rgb(0 0 0 / .087),
+      0 0 36px rgb(0 0 0 / .087),
+      0 0 48px rgb(0 0 0 / .087);
+  }
+}
+
+:root[data-theme="dark"] {
+  --shadow-float:
+    0 0 12px rgb(0 0 0 / .2),
+    0 0 24px rgb(0 0 0 / .087),
+    0 0 36px rgb(0 0 0 / .087),
+    0 0 48px rgb(0 0 0 / .087);
+}
+
+:root {
+  --ap-brand:            #6354E3;
+  --ap-brand-strong:     #5B4AD9;
+  --ap-brand-text:       #5B4AD9;
+  --ap-brand-soft:       #E0DDF9;
+  --ap-brand-avatar:     #6C6BB0;
+  --ap-on-brand:         #FFFFFF;
+  --ap-positive:         #027601;
+  --ap-positive-soft:    rgb(77 242 0 / .24);
+  --ap-positive-tile:    rgb(77 242 0 / .06);
+  --ap-positive-bar:     #027601;
+  --ap-positive-solid:   #027601;
+  --ap-positive-deep:    #204D85;
+  --ap-destructive:      #BA003A;
+  --ap-destructive-soft: rgb(236 6 80 / .13);
+  --ap-caution:          #B14500;
+  --ap-caution-soft:     rgb(253 222 5 / .28);
+  /* Os fundos CHEIOS, iguais nos dois temas: o vermelho leva `--ap-on-solid` (branco), o
+     amarelo leva `--ap-on-caution` (preto). O branco não se lê no erro do escuro. */
+  --ap-destructive-solid: var(--company-system-red2);
+  --ap-caution-solid:    var(--company-system-yellow2);
+  --ap-on-caution:       var(--company-brand-black);
+  --ap-plum:             #673B75;
+  --ap-pending:          #72747E;
+  --ap-on-solid:         #FFFFFF;
+
+  --ap-stage:            #121315;
+  --ap-stage-fg:         #E7E8E9;
+  --ap-stage-fg-muted:   #9A9CA4;
+  --ap-stage-track:      #FFFFFF26;
+  --ap-stage-hover:      #FFFFFF14;
+  --ap-scrim-pill:       #000000B8;
+  --ap-scrim-play:       #000000A6;
+  --ap-scrim-check:      #00000080;
+  --ap-shadow-pop:       0 12px 32px #0000004D;
+
+  --ap-radius-4:  4px;
+  --ap-radius-5:  5px;
+  --ap-radius-6:  6px;
+  --ap-radius-7:  7px;
+  --ap-radius-8:  8px;
+  --ap-radius-9:  9px;
+  --ap-radius-10: 10px;
+  --ap-radius-11: 11px;
+  --ap-radius-12: 12px;
+  --ap-radius-14: 14px;
+  --ap-radius-16: 16px;
+  --ap-radius-20: 20px;
+  /* O ícone do app: o canto acompanha o tamanho (22,5% do lado), como ícone de sistema. */
+  --ap-radius-app: 22.5%;
+
+  --ap-radius-surface: 32px;
+
+  --ap-radius-tile: 28px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ap-brand:            #9B9DFF;
+    --ap-brand-strong:     #B9B2F2;
+    --ap-brand-text:       #9B9DFF;
+    --ap-brand-soft:       #39365E;
+    --ap-brand-avatar:     #7D7DC3;
+    --ap-on-brand:         #17181B;
+    --ap-positive:         #4DF200;
+    --ap-positive-soft:    rgb(77 242 0 / .24);
+    --ap-positive-tile:    rgb(77 242 0 / .06);
+    --ap-positive-bar:     var(--company-brand-green3);
+    --ap-positive-deep:    #315F97;
+    --ap-destructive:      #FF7585;
+    --ap-destructive-soft: rgb(236 6 80 / .13);
+    --ap-caution:          #FDDE05;
+    --ap-caution-soft:     rgb(253 222 5 / .28);
+    --ap-plum:             #794C87;
+    --ap-pending:          #838590;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ap-brand:            #9B9DFF;
+  --ap-brand-strong:     #B9B2F2;
+  --ap-brand-text:       #9B9DFF;
+  --ap-brand-soft:       #39365E;
+  --ap-brand-avatar:     #7D7DC3;
+  --ap-on-brand:         #17181B;
+  --ap-positive:         #4DF200;
+  --ap-positive-soft:    rgb(77 242 0 / .24);
+  --ap-positive-tile:    rgb(77 242 0 / .06);
+  --ap-positive-bar:     var(--company-brand-green3);
+  --ap-positive-deep:    #315F97;
+  --ap-destructive:      #FF7585;
+  --ap-destructive-soft: rgb(236 6 80 / .13);
+  --ap-caution:          #FDDE05;
+  --ap-caution-soft:     rgb(253 222 5 / .28);
+  --ap-plum:             #794C87;
+  --ap-pending:          #838590;
+}

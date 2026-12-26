@@ -1,0 +1,55 @@
+# Desenvolvimento local: o Postgres e um bucket S3 de mentira. O app, o worker e o agente rodam
+# fora do Docker (`npm run dev` na porta 3005, `npm run worker`, `npm run agent:dev`), para
+# recarregar na hora.
+#
+#   docker compose -f docker/compose.dev.yml up -d
+#   npm run dev:bucket      # cria o bucket `rende` e o CORS dele (uma vez)
+#
+# Postgres na porta 5435 do host: a 5432 é do Planner, a 5433 do terceiro app e a 5434 de outro app nosso. Só no
+# 127.0.0.1. Usuário, senha e banco são os de exemplo (`rende`), os mesmos do `.env.example`: este
+# banco só existe neste Mac.
+#
+# O S3 na porta 9100 (e o console na 9101): a 9000 é a do S3 de outro app nosso. As chaves de exemplo
+# (`rende` / `rende-dev-secret`) são as mesmas do `.env.example`.
+
+name: rende-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rende}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rende}
+      POSTGRES_DB: ${POSTGRES_DB:-rende}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rende} -d ${POSTGRES_DB:-rende}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # O R2 de mentira (marco 4): o mesmo S3 que outro app nosso usa em dev, o RustFS (as imagens do MinIO
+  # sumiram do Docker Hub e do quay.io em 2025). Mesma API do S3, Apache 2.0. A versão é a do
+  # outro app nosso: a 1.0.0 respondia 503 ao `<video>` do Chrome. O bucket e o CORS nascem com
+  # `npm run dev:bucket`, pelo SDK, como seria no R2.
+  s3:
+    image: rustfs/rustfs:1.0.1
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:-rende}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:-rende-dev-secret}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9100:9000" # a API S3
+      - "127.0.0.1:9101:9001" # o console web
+    volumes:
+      - s3data:/data
+
+volumes:
+  pgdata: {}
+  s3data: {}

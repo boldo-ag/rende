@@ -1,0 +1,251 @@
+#!/bin/bash
+# rende: takes care of a Rende server installed by install.sh. Run `rende help`.
+#
+# O comando do servidor (etapa 9b). Tudo dentro de main(), chamada na última linha: o `rende update` troca este arquivo
+# enquanto ele roda, e o bash lê o script aos poucos. {{REPO}} e {{VERSION}} entram na montagem da versão.
+main() {
+set -E -o pipefail
+umask 077
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+
+HOME_DIR=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+VERSION="{{VERSION}}"
+FILES="VERSION compose.yml Caddyfile init.sql rende"
+cd "$HOME_DIR" || exit 1
+
+step() { printf '\n\033[36m== %s\033[0m\n' "$*"; }
+say() { printf '  %s\n' "$*"; }
+fail() { printf '\n\033[31m  %s\033[0m\n' "$*" >&2; exit 1; }
+[ -f .env ] || fail "there is no $HOME_DIR/.env. Run install.sh first."
+
+# Uma variável do .env, sem as aspas simples que o instalador põe.
+setting() { sed -n "s/^$1=//p" .env | tail -1 | sed "s/^'\(.*\)'\$/\1/"; }
+DOWNLOAD=$(setting RENDE_DOWNLOAD)
+[ -n "$DOWNLOAD" ] || DOWNLOAD="https://github.com/{{REPO}}/releases"
+ADDRESS="https://$(setting RENDE_DOMAIN)"
+
+dc() {
+  if [ -f compose.local.yml ]; then docker compose --progress quiet -f compose.yml -f compose.local.yml "$@"; else docker compose --progress quiet -f compose.yml "$@"; fi
+}
+fetch() {
+  if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 -m 600 "$1" -o "$2"; else wget -q -T 60 -t 3 "$1" -O "$2"; fi
+}
+sql() { dc exec -T -e PGOPTIONS=--client-min-messages=warning postgres psql -v ON_ERROR_STOP=1 -U rende -d "$1" -qAtc "$2"; }
+running_version() { dc exec -T app node -p "require('/app/package.json').version" 2>/dev/null; }
+
+# Sobe e só volta com o painel respondendo na versão pedida e o worker de pé.
+start() {
+  dc up -d --remove-orphans --wait --wait-timeout 420 || return 1
+  if [ "$CADDY_CHANGED" = 1 ]; then dc up -d --no-deps --force-recreate caddy || return 1; CADDY_CHANGED=0; fi
+  [ "$(running_version)" = "$1" ] || { say "the panel is not on version $1"; return 1; }
+  sleep 5
+  [ -n "$(dc ps -q --status running worker)" ] || { say "the worker stopped"; return 1; }
+  # O Caddy leva uns segundos para ver que o painel voltou. Se o endereço não responde, isso é DNS, firewall ou
+  # certificado: não é motivo para desfazer nada, e a pessoa fica sabendo.
+  local tries=0
+  while [ "$tries" -lt 20 ]; do
+    dc exec -T app node -e "fetch(process.argv[1]).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" "$ADDRESS/api/health/live" 2>/dev/null </dev/null && return 0
+    tries=$((tries + 1)); sleep 3
+  done
+  say "Rende is running, but $ADDRESS does not answer. Look at: rende logs caddy"
+}
+
+# Uma cópia do banco neste servidor. O de hora em hora, no bucket, é do worker.
+backup_to() {
+  mkdir -p "$(dirname "$1")" || return 1
+  if dc exec -T postgres pg_dump -U rende -d rende --format=custom --no-owner --no-privileges > "$1.part" && [ "$(head -c 5 "$1.part")" = PGDMP ]; then
+    mv "$1.part" "$1"
+  else
+    rm -f "$1.part"
+    return 1
+  fi
+}
+stamp() { date -u +%Y-%m-%dT%H%M%SZ; }
+
+yes_to() {
+  local answer
+  [ "$ASSUME_YES" = 1 ] && return 0
+  read -r -p "  $1 " answer </dev/tty || return 1
+  case "$answer" in y|Y|yes|Yes) return 0 ;; *) return 1 ;; esac
+}
+
+latest_version() {
+  local file found
+  file=$(mktemp)
+  fetch "$DOWNLOAD/latest/download/VERSION" "$file" && found=$(tr -d ' \r\n' < "$file")
+  rm -f "$file"
+  case "$found" in ''|*[!0-9A-Za-z.-]*) return 1 ;; esac
+  printf '%s' "$found"
+}
+# A maior das duas é a segunda?
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; }
+
+put_files() { # <de onde>
+  local name
+  # O Caddy lê o arquivo ao nascer: trocado o arquivo, o contêiner dele tem que nascer de novo.
+  cmp -s "$1/Caddyfile" Caddyfile || CADDY_CHANGED=1
+  for name in $FILES; do cp -p "$1/$name" "./.$name.new" && mv "./.$name.new" "./$name" || return 1; done
+  chmod 755 rende
+}
+
+# Um backup num banco ao lado: se ele estiver quebrado, para aqui, e o banco de verdade nem foi tocado.
+load_database() { # <arquivo>
+  sql postgres 'DROP DATABASE IF EXISTS rende_restore' && sql postgres 'CREATE DATABASE rende_restore' \
+    && dc exec -T postgres pg_restore -U rende -d rende_restore --no-owner --no-privileges --exit-on-error < "$1" \
+    && sql postgres "ALTER DATABASE rende_restore SET timezone TO 'UTC'" && sql postgres "ALTER DATABASE rende_restore SET datestyle TO 'ISO, YMD'" && return 0
+  sql postgres 'DROP DATABASE IF EXISTS rende_restore'
+  return 1
+}
+# Põe esse banco no lugar do de verdade, que fica guardado como rende_before_restore.
+swap_database() {
+  dc stop worker app
+  free_databases && sql postgres 'DROP DATABASE IF EXISTS rende_before_restore' && sql postgres 'ALTER DATABASE rende RENAME TO rende_before_restore' || return 1
+  sql postgres 'ALTER DATABASE rende_restore RENAME TO rende' && return 0
+  sql postgres 'ALTER DATABASE rende_before_restore RENAME TO rende'
+  return 1
+}
+free_databases() { sql postgres "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname LIKE 'rende%' AND pid <> pg_backend_pid()" >/dev/null; }
+
+cmd_update() {
+  local target copy old
+  target=$1
+  step "Looking for a new version"
+  if [ -z "$target" ]; then target=$(latest_version) || fail "could not read the latest version from $DOWNLOAD"; fi
+  target=${target#v}
+  say "here: $VERSION, there: $target"
+  if ! newer "$VERSION" "$target"; then say "Nothing to do."; return 0; fi
+
+  step "Downloading $target"
+  work=$(mktemp -d "$HOME_DIR/.update.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  fetch "$DOWNLOAD/download/v$target/rende-server.tar.gz" "$work/rende-server.tar.gz" && fetch "$DOWNLOAD/download/v$target/SHA256SUMS" "$work/SHA256SUMS" \
+    || fail "could not download $target. Nothing changed."
+  (cd "$work" && grep ' rende-server.tar.gz$' SHA256SUMS | sha256sum -c --quiet) || fail "the download of $target is broken. Nothing changed."
+  mkdir "$work/new" && tar -xzf "$work/rende-server.tar.gz" -C "$work/new" --no-same-owner || fail "could not open the download. Nothing changed."
+  [ "$(cat "$work/new/VERSION")" = "$target" ] || fail "the download is not version $target. Nothing changed."
+  # As imagens antes de mexer em qualquer coisa: a farm só para quando está tudo aqui.
+  (cp -p .env "$work/new/.env" && cd "$work/new" && docker compose --progress quiet -f compose.yml pull -q) || fail "could not download the images of $target. Nothing changed."
+
+  step "Backup of the database"
+  # Com o painel parado: a cópia tem tudo, até o último segundo. As máquinas esperam e seguem o que faziam.
+  dc stop worker app
+  copy="backups/before-$target-$(stamp).dump"
+  backup_to "$copy" || { start "$VERSION"; fail "the backup did not work, so the update stopped. Nothing changed."; }
+  say "$HOME_DIR/$copy"
+  ls -1t backups/before-*.dump | tail -n +6 | while IFS= read -r old; do rm -f "$old"; done
+
+  step "Turning on $target"
+  rm -rf previous && mkdir previous && for old in $FILES; do cp -p "$old" previous/ || { start "$VERSION"; fail "could not keep the current files. Nothing changed."; }; done
+  put_files "$work/new" || { put_files previous; start "$VERSION"; fail "could not put the new files in place. Nothing changed."; }
+  if start "$target"; then
+    printf '\n\033[32m  Rende %s is on: %s\033[0m\n' "$target" "$ADDRESS"
+    return 0
+  fi
+
+  step "It did not start. Going back to $VERSION"
+  dc logs --tail 30 app worker > "backups/failed-$target.log" 2>&1
+  # Uma migration que falha no meio NÃO se desfaz sozinha (a prova de 23/12/2026: sobrou uma tabela), e o Prisma não sobe
+  # mais nada depois dela. Como o painel novo nunca respondeu, a cópia de antes tem tudo: ela volta. Sem migration
+  # quebrada, o banco fica: elas só acrescentam, e a versão de antes roda nele.
+  if [ "$(sql rende 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL')" != 0 ]; then
+    say "putting the database back"
+    load_database "$copy" && swap_database && sql postgres 'DROP DATABASE IF EXISTS rende_before_restore' || say "could not put the database back; it is in $HOME_DIR/$copy"
+  fi
+  put_files previous
+  if start "$VERSION"; then
+    fail "Rende $target did not start, so $VERSION is back on and nothing was lost. What went wrong: $HOME_DIR/backups/failed-$target.log"
+  fi
+  fail "Rende is OFF. Neither $target nor $VERSION started. The database from before is in $HOME_DIR/$copy. Look at: rende logs app"
+}
+
+cmd_backup() {
+  local file=${1:-backups/rende-$(stamp).dump}
+  case "$file" in /*) ;; *) [ -n "$1" ] && file="$CALLED_FROM/$1" ;; esac
+  backup_to "$file" || fail "the backup did not work."
+  case "$file" in /*) say "$file" ;; *) say "$HOME_DIR/$file" ;; esac
+  say "It has the jobs, the people and the machines. It does not have the scenes and the frames, nor $HOME_DIR/.env."
+}
+
+cmd_restore() {
+  local wanted=$1 file
+  if [ -z "$wanted" ]; then
+    step "Backups in the bucket (the newest first)"
+    dc exec -T worker npx tsx worker/cli/backups.ts list | head -20
+    say "Then: rende restore latest, rende restore <name>, or rende restore <file on this server>"
+    return 0
+  fi
+  work=$(mktemp -d "$HOME_DIR/.restore.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  case "$wanted" in /*) file=$wanted ;; *) file="$CALLED_FROM/$wanted" ;; esac
+  if [ ! -f "$file" ]; then
+    file="$work/from-bucket.dump"
+    dc exec -T worker npx tsx worker/cli/backups.ts get "$wanted" > "$file" || fail "could not get $wanted from the bucket."
+  fi
+  [ "$(head -c 5 "$file")" = PGDMP ] || fail "$file is not a backup of Rende."
+
+  step "Restore"
+  say "The jobs, the people and the machines go back to how they were in this backup."
+  yes_to "Go on? (y/N)" || { say "Nothing changed."; return 0; }
+  load_database "$file" || fail "this backup is broken. Nothing changed."
+  swap_database || { start "$VERSION"; fail "could not swap the databases. Rende is as it was."; }
+  if start "$VERSION"; then
+    printf '\n\033[32m  Restored. Rende is on: %s\033[0m\n' "$ADDRESS"
+    say "The database from before the restore is still here, as rende_before_restore, until the next restore."
+    return 0
+  fi
+  step "It did not start with this backup. Going back"
+  dc stop worker app
+  free_databases && sql postgres 'DROP DATABASE rende' && sql postgres 'ALTER DATABASE rende_before_restore RENAME TO rende'
+  start "$VERSION" || fail "Rende is OFF. Look at: rende logs app"
+  fail "Rende did not start with this backup, so the database from before is back."
+}
+
+cmd_status() {
+  local there
+  say "Rende $VERSION in $HOME_DIR, at $ADDRESS"
+  if there=$(latest_version); then
+    if newer "$VERSION" "$there"; then say "There is a new version: $there. To get it: rende update"; else say "This is the newest version."; fi
+  else
+    say "Could not check for a new version."
+  fi
+  echo
+  dc ps --format 'table {{.Service}}\t{{.Status}}'
+  echo
+  df -h "$(docker info --format '{{.DockerRootDir}}')" | awk 'NR==2 {print "  Disk: " $4 " free of " $2 " (" $5 " used)"}'
+}
+
+usage() {
+  cat <<'TEXT'
+  rende status              what is on, the version, and the free disk
+  rende update              backup, new version, and back to the old one if it does not start
+  rende backup [file]       a copy of the database on this server
+  rende restore [backup]    puts a backup back (without a name, shows the ones in the bucket)
+  rende link                a new link to create the first account
+  rende link --email <who>  a new password for someone
+  rende logs [part]         what it is writing now (app, worker, caddy, postgres, s3)
+  rende restart             after changing .env
+TEXT
+}
+
+ASSUME_YES=0
+CADDY_CHANGED=0
+CALLED_FROM=${OLDPWD:-/}
+command=${1:-help}
+[ $# -gt 0 ] && shift
+if [ "$1" = --yes ]; then ASSUME_YES=1; shift; fi
+case "$command" in
+  status) cmd_status ;;
+  update) cmd_update "$1" ;;
+  backup) cmd_backup "$1" ;;
+  restore) cmd_restore "$1" ;;
+  link) dc exec -T worker npx tsx worker/cli/access-link.ts "$@" ;;
+  logs) dc logs --tail 200 -f "$@" ;;
+  restart) start "$VERSION" || fail "It did not start. Look at: rende logs app" ;;
+  version|--version) echo "$VERSION" ;;
+  help|--help|-h) usage ;;
+  *) usage; exit 64 ;;
+esac
+}
+
+main "$@"
+exit

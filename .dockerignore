@@ -1,0 +1,55 @@
+# Tudo que não precisa entrar no contexto do build (o mesmo desenho de outro app nosso).
+# Regra: se o `next build` e o `prisma generate` não leem, fica de fora — contexto
+# grande é minuto de deploy e cache invalidado à toa.
+
+# Dependências e artefatos: reinstalados/regerados dentro da imagem.
+node_modules
+.next
+out
+build
+dist
+coverage
+*.tsbuildinfo
+
+# Git e CI.
+.git
+.gitignore
+.github
+
+# Segredos. Nunca, em nenhuma hipótese, dentro de uma imagem. `secrets/` é a conta do Drive
+# (credentials.json e token.json): entra no worker montada, só para leitura.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets
+
+# Infraestrutura: lida pelo host, não pela imagem.
+docker
+backups
+
+# Documentação. `docs/design/tokens.css` é a exceção — o `globals.css` importa os
+# tokens no build, então esse diretório PRECISA sobrar (o Dockerfile confere).
+docs/*.md
+*.md
+
+# Testes: rodam antes do commit, não no build da imagem.
+tests
+vitest.config.ts
+
+# Ruído de máquina local.
+.DS_Store
+**/.DS_Store
+.vscode
+.idea
+.claude
+*.log
+npm-debug.log*
+.dev-sessions
+
+# Ferramentas de dev que importam de `tests/` (que fica fora da imagem): o build do Next checa os
+# tipos de tudo que entra, e um import para `tests/` derruba o build da imagem (deploy da 0.9.0).
+scripts/fake-drive.ts
+agent-dist
+agent-dist-backup-*

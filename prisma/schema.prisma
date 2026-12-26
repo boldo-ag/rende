@@ -1,0 +1,1059 @@
+// prisma/schema.prisma — o banco do Rende.
+//
+// Marco 1 (12/10/2026): quem entra e a sessão. Marco 2 (12/10/2026, migration `fila`): as
+// máquinas e os tokens delas, os jobs, as tarefas (o probe e os blocos de frames), as tentativas,
+// os arquivos de saída e a linha do tempo do job. Marco 4 (13/10/2026, migration `envio`): o envio
+// da cena pelo painel (`SceneUpload`) e o thumb do job. Marco 5 (13/10/2026, migration `urgencia`):
+// a máquina cede no fim do frame para o job urgente (`Task.yieldRequestedAt`, `YIELDED`) e lê a
+// cena ao lado do render (`TaskAttempt.slot`). 0.7.0 (13/10/2026, migration `frames_ao_vivo`): o
+// agente registra cada frame assim que ele sai (`Task.framesSaved`). 0.8.0 (13/10/2026, migration
+// `lanes`): duas pistas de render por máquina (`Machine.renderLanes`, `TaskAttempt.lane`) e os tempos
+// de cada frame lidos do log (`TaskAttempt.timings`). 0.8.1 (13/10/2026, migration `fila_sem_fila`):
+// o índice das tentativas que rodam de uma máquina (o `claim` as conta a cada pedido). 0.9.0 (13/10/2026,
+// migration `entrega_drive`): a entrega no Google Drive (`Delivery`, uma por job, e `DriveUploadDay`, o
+// total do dia).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Prisma 7 removeu `url` do bloco datasource: a connection string vive em `prisma.config.ts`
+// (CLI) e no driver adapter passado ao PrismaClient (runtime, ver src/lib/db/client.ts).
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────── PESSOAS ───────────────────────────────
+
+/// Dois papéis. ADMIN cuida das máquinas e de todos os jobs; ARTIST manda e acompanha os dele.
+/// Vêm da Conta (`admin` e `artista` no app `rende`), em todo login e em toda leitura da sessão.
+enum Role {
+  ADMIN
+  ARTIST
+  /// Marco 7: aluga máquinas para a empresa e não é da empresa. Vê só as máquinas dele e os jobs pessoais
+  /// dele (papel `locador` na Conta).
+  LESSOR
+}
+
+model User {
+  id         String    @id @default(cuid())
+  email      String    @unique
+  name       String?
+  role       Role      @default(ARTIST)
+  /// Desligado: a sessão deixa de valer na próxima leitura, sem apagar o histórico da pessoa.
+  disabledAt DateTime?
+  /// O id da pessoa na Conta (o `sub`). Nulo até o primeiro login pela Conta; o vínculo,
+  /// no primeiro login, é pelo email confirmado (o mesmo desenho de outro app nosso).
+  contaSub   String?   @unique
+  /// A foto (21/10/2026): o endereço público na Conta (`https://conta.example.com/api/foto/<sub>?v=…`), do Google da
+  /// Acme. Chega no login e nos avisos da Conta; nulo: as iniciais.
+  photoUrl   String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  sessoesConta   SessaoConta[]
+  jobs           Job[]
+  jobEvents      JobEvent[]
+  sceneUploads   SceneUpload[]
+  deliveries     Delivery[]
+  /// As máquinas que esta pessoa aluga para a empresa (marco 7).
+  machines       Machine[]           @relation("MachineOwner")
+  switches       MachineSwitch[]
+  /// Os tokens pessoais do MCP (16/10/2026): o Claude Code entra no Rende como esta pessoa.
+  apiTokens      ApiToken[]
+  /// Os alertas que o admin já viu (marco 12).
+  alertsSeen     AlertSeen[]
+  /// As versões de receita que esta pessoa salvou (21/12/2026).
+  recipeVersions RecipeVersion[]
+  recipeTests    RecipeTest[]
+  /// O login próprio (etapa 8b): a senha, os links de senha nova e, na conta master, a farm.
+  password       PasswordCredential?
+  accessLinks    AccessLink[]        @relation("AccessLinkUser")
+  linksCreated   AccessLink[]        @relation("AccessLinkAuthor")
+  masterOf       FarmSettings?
+}
+
+// ─── O login próprio (22/12/2026, etapa 8b de notas internas) ─────────────────────────
+// Só para o Rende sem a Conta (`src/lib/auth/mode.ts`). Com a Conta, estas tabelas ficam vazias.
+
+/// A senha de uma pessoa: só o `scrypt` dela, com os parâmetros dentro do texto.
+model PasswordCredential {
+  userId    String   @id
+  hash      String
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// SETUP: a primeira conta da farm. INVITE: uma pessoa nova. RESET: a senha nova de quem já existe.
+enum AccessLinkKind {
+  SETUP
+  INVITE
+  RESET
+}
+
+/// Um link de uso único. O banco guarda só o SHA-256 do código dele.
+model AccessLink {
+  id          String         @id @default(cuid())
+  kind        AccessLinkKind
+  tokenHash   String         @unique
+  /// INVITE: quem vai entrar, e com que papel.
+  email       String?
+  name        String?
+  role        Role?
+  /// RESET: de quem é a senha.
+  userId      String?
+  createdById String?
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime       @default(now())
+
+  user      User? @relation("AccessLinkUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("AccessLinkAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([kind, usedAt])
+  @@index([userId])
+}
+
+/// Uma linha só (`farm`), que nasce no Setup: o nome da empresa e a conta master.
+model FarmSettings {
+  id        String   @id @default("farm")
+  company   String?
+  /// A conta master: nenhum outro admin a rebaixa, desliga ou troca a senha dela.
+  masterId  String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  master User? @relation(fields: [masterId], references: [id], onDelete: Restrict)
+}
+
+// ─── A sessão ────────────────────────────────────────────────────────────────────────────────────
+// A mesma tabela de outro app nosso, com os mesmos nomes de campo: é a que o pacote da Conta
+// (uma pasta que não vem neste repositório, pelo `armazemPrisma`) lê e escreve desde a 0.4.0. Sem a Conta configurada,
+// fora de produção, quem a lê é `src/lib/auth/sessions.ts` (a sessão do `npm run dev:session`).
+
+/// A sessão de quem entrou. O id é o SHA-256 do cookie: o valor nunca vem pro banco.
+model SessaoConta {
+  id                String   @id
+  userId            String
+  /// O id da pessoa na Conta (o `sub`). A sessão de desenvolvimento usa `dev:<email>`.
+  contaSub          String
+  /// A sessão da Conta (pro back-channel: sair lá derruba aqui). O desktop não tem.
+  contaSid          String?
+  /// web | desktop
+  tipo              String   @default("web")
+  idToken           String?
+  papeis            String[]
+  statusConferidoEm DateTime
+  /// A validade, que desliza: 30 dias depois do último uso (no máximo uma escrita por hora).
+  expiraEm          DateTime
+  ultimoUso         DateTime
+  ip                String?
+  userAgent         String?
+  criadaEm          DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([contaSub])
+  @@index([contaSid])
+  @@index([userId])
+}
+
+/// O código de uso único do login do app desktop pela Conta (2 min). Fica 1 dia pra pegar reuso. O
+/// armazém do pacote da Conta (`armazemDeCodigosPrisma`) lê e escreve; o mesmo modelo de outro app nosso (16/10/2026).
+model CodigoDesktop {
+  /// SHA-256 do código.
+  id           String    @id
+  /// A sessão web que autorizou.
+  sessaoId     String
+  desafio      String
+  cliente      String
+  expiraEm     DateTime
+  usadoEm      DateTime?
+  sessaoAberta String?
+
+  @@index([expiraEm])
+}
+
+// ─────────────────────────────── MÁQUINAS ───────────────────────────────
+
+/// A torre da empresa, a VM da nuvem ou um Mac.
+enum MachineKind {
+  TOWER
+  CLOUD
+  MAC
+}
+
+/// Uma máquina de render. O STATUS (Idle, Rendering, Offline, Disabled) não é gravado: sai de
+/// `enabled`, de `lastSeenAt` e da tarefa que ela segura (`src/lib/machines/status.ts`).
+model Machine {
+  id                 String      @id @default(cuid())
+  /// O nome da tela, único (`TOWER-01`).
+  name               String      @unique
+  kind               MachineKind
+  /// Desligada pelo admin: não recebe tarefa nova. A que está rodando termina.
+  enabled            Boolean     @default(true)
+  // O que o agente informa no `hello`.
+  /// `windows`, `linux` ou `macos` (`src/lib/agent/protocol.ts`).
+  os                 String?
+  hostname           String?
+  agentVersion       String?
+  c4dVersion         String?
+  gpuCount           Int?
+  gpuNames           String[]
+  /// Quantas pistas de render o agente roda (0.8.0, o `hello`): cada uma é um `Commandline` com a
+  /// parte dela das GPUs e segura no máximo uma tarefa de render. O agente de antes: 1.
+  renderLanes        Int         @default(1)
+  /// O último contato do agente, por qualquer rota. Mais que o aluguel sem contato: Offline.
+  lastSeenAt         DateTime?
+  /// O job da última tarefa que ela pegou: a cena e as texturas dele já estão no cache dela.
+  lastJobId          String?
+  /// O último email de "caiu" (marco 6, `src/lib/machines/down-alert.ts`). Ela só avisa de novo depois
+  /// de voltar (um `lastSeenAt` mais novo que ele) e cair outra vez.
+  downAlertedAt      DateTime?
+  /// Quem aluga a máquina para a empresa (marco 7). Nulo: a máquina é da empresa.
+  ownerId            String?
+  /// R$ por placa por hora de render de job da empresa (marco 7). Nulo: a empresa não paga por ela.
+  gpuHourRate        Decimal?    @db.Decimal(10, 4)
+  /// Aceita job da empresa (marco 7). O locador desliga para usar só nos jobs dele.
+  companyAvailable     Boolean     @default(true)
+  /// Apagada no painel (14/10/2026), mas com histórico de render: some da tela e não pega tarefa
+  /// (tokens revogados), e as horas dela continuam no relatório. "Add machine" com o mesmo nome a traz
+  /// de volta. A que nunca renderizou é apagada de verdade.
+  removedAt          DateTime?
+  /// O admin pediu "Update agent" (marco 8): o agente para o que faz na hora, baixa a versão nova do
+  /// servidor e reinicia. Some no `hello` seguinte (a versão nova se apresentando).
+  updateRequestedAt  DateTime?
+  /// A versão do Redshift da máquina (13/11/2026), que o agente diz no `hello`, no `claim` e no `complete`. `null`: o agente não sabe (ou é de antes).
+  redshiftVersion    String?
+  // A manutenção pelo painel (marco 9). O agente manda o estado da máquina a cada 30 s (`/api/agent/status`)
+  // e recebe de volta o que o admin pediu.
+  /// O último estado da máquina (as placas, a CPU, a memória, o disco, há quanto tempo está ligada), como o
+  /// agente mandou (`MachineTelemetry`, em `src/lib/agent/protocol.ts`).
+  telemetry          Json?
+  telemetryAt        DateTime?
+  /// "Restart machine" (só admin): o agente para na hora e reinicia o computador. Some no `hello` seguinte.
+  restartRequestedAt DateTime?
+  /// "Clean cache": o agente apaga o cache sem uso e os crashes velhos do C4D, e diz quanto liberou.
+  cleanRequestedAt   DateTime?
+  cleanedAt          DateTime?
+  cleanedBytes       BigInt?
+  /// "Show agent log": o agente manda o fim do log dele no próximo estado.
+  logRequestedAt     DateTime?
+  logTail            String?
+  logAt              DateTime?
+  /// Os últimos emails de alerta (marco 9): disco quase cheio, placa quente, falhas seguidas. Cada um só
+  /// avisa de novo depois de a máquina sair da situação.
+  diskAlertedAt      DateTime?
+  hotAlertedAt       DateTime?
+  failAlertedAt      DateTime?
+  /// O email de "sem licença da Maxon" (15/12/2026): rearma quando a máquina termina uma tarefa.
+  licenseAlertedAt   DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  lastJob        Job?            @relation("MachineLastJob", fields: [lastJobId], references: [id], onDelete: SetNull)
+  owner          User?           @relation("MachineOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  switches       MachineSwitch[]
+  tokens         MachineToken[]
+  tasks          Task[]
+  attempts       TaskAttempt[]
+  events         JobEvent[]
+  renderedFrames RenderedFrame[]
+  cloudVms       CloudVm[]
+  /// As receitas que o agente roda, com o switch do admin (21/12/2026).
+  recipes        MachineRecipe[]
+  recipeTests    RecipeTest[]
+}
+
+/// O token do agente (`rende_m_` + 32 bytes em base64url). Só o SHA-256 vem para o banco: o valor
+/// aparece uma vez, ao criar, e nunca mais.
+model MachineToken {
+  id         String    @id @default(cuid())
+  machineId  String
+  /// SHA-256 (hex) do token inteiro.
+  hash       String    @unique
+  /// O começo do token (`rende_m_AbCd`), para reconhecer na tela sem revelar o resto.
+  prefix     String
+  /// A VM da nuvem: o token morre com ela.
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  machine Machine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+
+  @@index([machineId])
+}
+
+// ─────────────────────────────── A FILA ───────────────────────────────
+
+/// O status do job (as regras: `src/lib/jobs/status.ts`).
+enum JobStatus {
+  /// A cena chegou e o job ainda não foi mandado. O probe já pode rodar.
+  DRAFT
+  /// Mandado; nenhuma tarefa de render rodando ainda. Com os frames da cena, espera o probe.
+  QUEUED
+  /// Alguma tarefa de render rodou, e ainda tem tarefa por fazer.
+  RENDERING
+  /// Parado por alguém: nenhuma tarefa nova sai; a que está rodando termina.
+  PAUSED
+  /// Todas as tarefas de render feitas.
+  DONE
+  /// Assentou com tarefa falhada, ou o probe falhou. "Retry failed" volta para QUEUED.
+  FAILED
+  CANCELED
+}
+
+/// Para quem é o job (marco 7). PERSONAL: de quem aluga máquinas para a empresa, roda só nas máquinas
+/// dele, e a empresa não paga.
+enum JobBilling {
+  COMPANY
+  PERSONAL
+}
+
+/// O que o job é (marco 10): RENDER, uma cena de C4D (com o upscale opcional depois); UPSCALE, o job
+/// avulso de upscale (um zip de imagens, sem C4D).
+enum JobKind {
+  RENDER
+  UPSCALE
+}
+
+/// Um job: uma cena mandada para a farm, cortada em tarefas.
+model Job {
+  id            String     @id @default(cuid())
+  /// O `#12` da tela.
+  number        Int        @unique @default(autoincrement())
+  name          String
+  ownerId       String
+  status        JobStatus  @default(DRAFT)
+  /// 0 a 100 (padrão 50). ARTIST vai até 75; de 76 a 100 é a faixa urgente, só ADMIN.
+  priority      Int        @default(50)
+  deadline      DateTime?
+  /// Para quem é (marco 7): COMPANY roda em máquina com `companyAvailable`; PERSONAL, só nas do dono.
+  billing       JobBilling @default(COMPANY)
+  /// Marco 10: RENDER (a cena do C4D) ou UPSCALE (o job avulso de upscale).
+  kind          JobKind    @default(RENDER)
+  /// O renderizador (21/12/2026, a etapa 3b de notas internas): a receita e a versão dela em que
+  /// o job nasceu.
+  recipeId      String     @default("c4d-redshift")
+  recipeVersion Int        @default(1)
+
+  /// O Redshift do job (13/11/2026): a versão da primeira máquina que pegou um frame dele. As outras só pegam frame dele com a mesma
+  /// versão (o metal da Lagoon SH013, #390, piscou entre o 2026.7 da VM e o 2026.9 das torres). `null`: ninguém de versão sabida pegou ainda.
+  redshiftVersion    String?
+
+  // O upscale (marco 10, `src/lib/jobs/upscale.ts`).
+  /// 2 ou 4: as imagens principais passam pelo upscale (no job de RENDER, depois do último frame; no
+  /// avulso, é o job). Nulo: sem upscale.
+  upscale       Int?
+  /// O modelo do upscayl-bin (hoje, só `remacri-4x`).
+  upscaleModel  String?
+  /// O job avulso: as imagens da raiz do zip, em ordem alfabética. As tarefas apontam para elas pelo
+  /// índice (`frameStart`..`frameEnd`).
+  upscaleInputs String[] @default([])
+
+  // A cena.
+  /// Onde a cena mora: `cenas/<id>/<arquivo>` no R2 (o envio pelo painel), ou `file:/…` (dev).
+  sceneKey   String?
+  /// O `.c4d` (`CENA04_R3.c4d`); numa cena zipada, o caminho dentro do zip (`CENA04/CENA04_R3.c4d`).
+  sceneFile  String
+  sceneBytes BigInt?
+  sceneHash  String?
+  /// A versão do C4D com que a cena foi salva.
+  c4dVersion String?
+  /// O take a renderizar. Nulo: o take atual da cena.
+  take       String?
+  /// Só máquinas deste sistema (`windows`, `linux`, `macos`). Nulo: qualquer uma.
+  requiresOs String?
+  /// O preview do `.c4d` no R2 (`thumbs/<id>.jpg`), que o navegador tirou da cena no envio. Nulo:
+  /// a cena não tinha preview, ou o job não veio do painel.
+  thumbKey   String?
+
+  // Os frames.
+  /// Os frames vêm da cena (do probe), e não do que a pessoa digitou.
+  framesFromScene Boolean @default(false)
+  /// A lista normalizada (`formatFrames`). Nula enquanto o probe não leu a cena.
+  frameList       String?
+  frameCount      Int     @default(0)
+  /// Frames por tarefa (padrão 1 desde 16/10/2026; era 10).
+  chunkSize       Int     @default(1)
+
+  // O probe.
+  /// O JSON do `c4d/probe.py`, como o agente mandou.
+  probe   Json?
+  probeAt DateTime?
+
+  // Os contadores das tarefas de RENDER (o probe não conta), recontados na mesma transação de
+  // cada mudança de tarefa (`src/lib/jobs/queue.ts`).
+  tasksTotal  Int @default(0)
+  tasksDone   Int @default(0)
+  tasksFailed Int @default(0)
+  /// Os frames das tarefas feitas mais o progresso das que estão rodando.
+  framesDone  Int @default(0)
+
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  submittedAt    DateTime?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  /// Apagado no painel (14/10/2026): some das telas e os frames saem do R2, mas as tarefas e as
+  /// tentativas ficam — são as horas das máquinas no relatório e o pagamento dos locadores.
+  deletedAt      DateTime?
+  /// O projeto do Planner (o `code`, como `abc123def4`), marco 12: de onde vem o prazo do render. O Rende
+  /// sugere pelo nome quando o job nasce; o artista troca no New job ou na página do job. Nulo: sem projeto.
+  plannerProject  String?
+  /// Vários takes mandados juntos (22/10/2026): um job por take, e todos guardam o número do primeiro. Nulo: sozinho.
+  takeGroup      Int?
+  /// O take no nome dos arquivos (28/11/2026): `<cena>_<take>0001.png`. Nasce verdadeiro nos takes mandados
+  /// juntos (com `takeGroup` e take), e o "Render again" copia. Antes, o `claim` olhava o `takeGroup`, que o
+  /// "Render again" não copia: o job repetido perdia o `_Main` do nome (o #492, do #290).
+  takeInName     Boolean   @default(false)
+  /// A pasta do Drive da entrega, quando não é a do próprio job: os takes mandados juntos caem na mesma
+  /// (`<nome>_<número do primeiro>`). Nulo: `<nome>_<número>`.
+  deliveryFolder String?
+
+  owner          User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  recipe         Recipe          @relation(fields: [recipeId], references: [id], onDelete: Restrict)
+  recipeTests    RecipeTest[]
+  tasks          Task[]          @relation("JobTasks")
+  /// As tarefas de OUTROS jobs que estão cedendo a máquina para este (marco 5).
+  yieldingTasks  Task[]          @relation("TaskYieldFor")
+  events         JobEvent[]
+  outputs        OutputFile[]
+  renderedFrames RenderedFrame[]
+  lastMachines   Machine[]       @relation("MachineLastJob")
+  upload         SceneUpload?
+  /// A entrega no Google Drive (0.9.0): uma por job, mora numa tabela própria para que o worker
+  /// nunca escreva na linha do job (a regra da 0.8.1).
+  delivery       Delivery?
+  alerts         Alert[]
+
+  @@index([status])
+  @@index([ownerId])
+}
+
+/// O probe (ler a cena com o `c4dpy`) ou um bloco de frames.
+enum TaskKind {
+  PROBE
+  RENDER
+  /// Marco 10: o upscale das imagens principais (o upscayl-bin com o Remacri), no lado de render.
+  UPSCALE
+}
+
+/// Quem pode mandar job com uma receita (21/12/2026). `OFF`: ninguém, e nenhuma máquina pega tarefa dela.
+enum RecipeAccess {
+  OFF
+  ADMINS
+  EVERYONE
+}
+
+// UM RENDERIZADOR (21/12/2026, notas internas): a receita, pelo id (`c4d-redshift`). O texto
+// fica em `RecipeVersion`, uma linha por versão; nenhuma é apagada (o job lembra a dele).
+model Recipe {
+  /// O id fixo da receita (`blender-cycles`). Os jobs guardam por ele.
+  id        String       @id
+  /// O nome da tela, o da versão mais nova.
+  name      String
+  /// `c4d`, `blender` ou `command`.
+  adapter   String
+  access    RecipeAccess @default(OFF)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  versions RecipeVersion[]
+  jobs     Job[]
+  machines MachineRecipe[]
+}
+
+model RecipeVersion {
+  recipeId    String
+  version     Int
+  /// O YAML inteiro, como foi salvo (com os comentários).
+  yaml        String
+  /// Quem salvou. Nulo: veio de `recipes/`, com o Rende.
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  recipe    Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@id([recipeId, version])
+}
+
+// Uma receita que o agente de uma máquina roda (o `hello`), com o switch do admin. A tarefa de um job só sai
+// para a máquina com a receita dele ligada. Nasce ligada quando a receita é de todos (`EVERYONE`).
+model MachineRecipe {
+  machineId String
+  recipeId  String
+  enabled   Boolean
+  /// O último `hello` que disse que a máquina roda esta receita. Nulo: o admin ligou antes de o agente dizer.
+  seenAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  machine Machine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  recipe  Recipe  @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@id([machineId, recipeId])
+}
+
+/// O resultado de um teste de receita (21/12/2026, etapa 4 de notas internas).
+enum RecipeTestStatus {
+  /// Esperando a máquina pedir (a pista 0, entre um frame e outro).
+  QUEUED
+  RUNNING
+  /// Achou o programa e, com cena, o frame saiu com a imagem.
+  PASSED
+  FAILED
+  /// A máquina não pegou a tempo, ou sumiu no meio.
+  EXPIRED
+}
+
+/// Um teste de receita numa máquina escolhida pelo admin (o `test_recipe` do MCP): o agente procura o
+/// programa e, com uma cena, renderiza 1 frame e devolve o log, as linhas que bateram e as saídas. Fica fora
+/// da fila dos jobs: não conta falha da máquina nem do job.
+model RecipeTest {
+  id             String           @id @default(cuid())
+  /// O id e a versão que o YAML diz (a receita pode ainda não estar salva).
+  recipeId       String
+  recipeVersion  Int
+  yaml           String
+  /// O SHA-256 do YAML: o `save_recipe` de uma receita ligada pede um teste que passou com o mesmo texto.
+  yamlHash       String
+  machineId      String
+  /// O job de onde vem a cena. Nulo: só procura o programa.
+  jobId          String?
+  frame          Int?
+  take           String?
+  timeoutMinutes Int              @default(30)
+  status         RecipeTestStatus @default(QUEUED)
+  createdById    String?
+  createdAt      DateTime         @default(now())
+  claimedAt      DateTime?
+  finishedAt     DateTime?
+  /// O que o agente mandou (`RecipeTestResult` em `src/lib/agent/protocol.ts`).
+  result         Json?
+  /// O frame no R2 (`recipe-tests/<id>/<arquivo>`), para a miniatura.
+  previewKey     String?
+
+  machine   Machine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  job       Job?    @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  createdBy User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([machineId, status])
+  @@index([yamlHash])
+}
+
+enum TaskStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+  CANCELED
+}
+
+/// Uma tarefa: o que UMA máquina faz de uma vez. O render é um `Commandline -frame start end step`.
+model Task {
+  id               String     @id @default(cuid())
+  jobId            String
+  kind             TaskKind
+  /// A ordem dentro do job: o probe é 0; as de render seguem a ordem dos frames (1, 2…).
+  index            Int
+  /// Os frames da tarefa. Nulos no probe.
+  frameStart       Int?
+  frameEnd         Int?
+  frameStep        Int?
+  frameCount       Int        @default(0)
+  status           TaskStatus @default(QUEUED)
+  /// Quem segura a tarefa, e até quando (o aluguel). Só com RUNNING.
+  machineId        String?
+  leaseUntil       DateTime?
+  /// Vezes que foi pega.
+  attempts         Int        @default(0)
+  /// Falhas de verdade (o agente disse que falhou). Três: FAILED. Máquina que sumiu não conta.
+  failures         Int        @default(0)
+  framesDone       Int        @default(0)
+  /// Frames ao vivo (0.7.0): os primeiros frames da tarefa que o agente já registrou um a um
+  /// (`tasks/:id/frames`), com os arquivos no R2. A tarefa que sai de RUNNING sem terminar (falha,
+  /// máquina que sumiu, `release`) é CORTADA aqui: eles ficam DONE, e só o resto volta para a fila.
+  framesSaved      Int        @default(0)
+  lastError        String?
+  /// Marco 5: o worker pediu para a máquina CEDER no fim do frame atual — um job urgente espera e
+  /// não há máquina livre (`src/lib/jobs/preempt.ts`). Só com RUNNING; limpo quando ela sai dele.
+  yieldRequestedAt DateTime?
+  /// O job urgente para o qual ela cede (a linha do tempo e o "making room" da tela dele).
+  yieldForJobId    String?
+  /// O percentual do frame que roda agora (15/10/2026), das linhas "Progress: N%" do C4D, que o agente
+  /// manda no sinal de vida. Vale só para o frame que começou antes de `framePercentAt` (a tela confere).
+  framePercent     Int?
+  framePercentAt   DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  startedAt        DateTime?
+  finishedAt       DateTime?
+
+  job            Job             @relation("JobTasks", fields: [jobId], references: [id], onDelete: Cascade)
+  yieldFor       Job?            @relation("TaskYieldFor", fields: [yieldForJobId], references: [id], onDelete: SetNull)
+  machine        Machine?        @relation(fields: [machineId], references: [id], onDelete: SetNull)
+  history        TaskAttempt[]
+  outputs        OutputFile[]
+  renderedFrames RenderedFrame[]
+
+  @@unique([jobId, index])
+  @@index([status, jobId])
+  @@index([machineId])
+  @@index([status, leaseUntil])
+  @@index([yieldForJobId])
+}
+
+/// Como terminou uma tentativa. LOST: a máquina sumiu (não conta como falha). YIELDED (marco 5):
+/// a máquina cedeu no fim de um frame para um job urgente — também não conta falha.
+enum AttemptOutcome {
+  RUNNING
+  DONE
+  FAILED
+  LOST
+  CANCELED
+  YIELDED
+}
+
+/// Por qual lado da máquina a tarefa saiu (marco 5). RENDER: o de sempre (pega probe ou render,
+/// com o probe na frente). PROBE: só probe, ao lado de um render. Uma máquina segura no máximo uma
+/// tarefa em cada lado.
+enum TaskSlot {
+  RENDER
+  PROBE
+}
+
+/// Cada vez que uma máquina pega uma tarefa.
+model TaskAttempt {
+  id            String         @id @default(cuid())
+  taskId        String
+  machineId     String
+  outcome       AttemptOutcome @default(RUNNING)
+  error         String?
+  /// Até ~8 KB do fim do log.
+  logTail       String?
+  framesDone    Int            @default(0)
+  /// Por que a tentativa LOST voltou para a fila (28/11/2026): `node-error` (o render falhou pela máquina)
+  /// e as outras causas do `requeueTask`. É o que conta o limite de "node error" seguidos. Nulo: de antes.
+  lostCause     String?
+  /// O tempo de render que o agente mediu, no fim.
+  renderSeconds Float?
+  /// O lado da máquina que pegou a tarefa (marco 5). O agente que reinicia um lado perde só a
+  /// tarefa daquele lado.
+  slot          TaskSlot       @default(RENDER)
+  /// A pista de render da máquina (0.8.0, de 0). O agente que reinicia uma pista perde só a tarefa
+  /// dela. No lado de probe, 0.
+  lane          Int            @default(0)
+  /// Os tempos de cada frame lidos do log do `Commandline` (0.8.0, o `timings` do `complete`).
+  timings       Json?
+  /// As placas da pista (marco 7): as GPUs da máquina divididas pelas pistas, no `claim`. O probe: 0.
+  /// Nulo nas tentativas de antes do marco 7 (o relatório faz a mesma conta com a máquina de hoje).
+  gpus          Int?
+  startedAt     DateTime
+  finishedAt    DateTime?
+
+  task    Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  machine Machine @relation(fields: [machineId], references: [id], onDelete: Restrict)
+
+  @@index([taskId])
+  /// O `claim` conta as tentativas que RODAM da máquina a cada pedido (o lado de probe pede a cada 5 s):
+  /// sem o `outcome` no índice, a conta passava por todo o histórico dela (0.8.1).
+  @@index([machineId, outcome])
+}
+
+/// Um arquivo que o render gerou (um frame, um AOV). Desde o marco 4 o agente o sobe para o R2
+/// (`frames/job-<número>/<name>`) antes do `complete`; `key` nulo: não subiu (servidor sem bucket).
+model OutputFile {
+  id        String   @id @default(cuid())
+  jobId     String
+  taskId    String
+  /// O frame do arquivo. Nulo: um arquivo que não é de um frame só.
+  frame     Int?
+  /// O caminho relativo dentro da pasta de saída do job.
+  name      String
+  bytes     BigInt
+  /// O lugar no R2 (`frames/job-<número>/<name>`). Nulo: não subiu.
+  key       String?
+  createdAt DateTime @default(now())
+
+  job  Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, name])
+  @@index([taskId])
+}
+
+/// Um frame renderizado (marco 8, 15/10/2026): quando terminou, quanto levou e em qual máquina e pista
+/// — para o artista ver o frame que demora e otimizar a cena. O tempo vem do agente (o log do C4D,
+/// `agent/timings.ts`): no frame ao vivo, quando ele já sabe; no `complete`, o resto. O mesmo frame
+/// renderizado de novo (a tarefa que voltou para a fila) troca a linha.
+model RenderedFrame {
+  id              String   @id @default(cuid())
+  jobId           String
+  taskId          String
+  machineId       String?
+  lane            Int      @default(0)
+  frame           Int
+  /// Do começo do frame ao começo do seguinte (o C4D e o Redshift). Nulo: o agente não disse.
+  seconds         Float?
+  /// Só o Redshift renderizando.
+  redshiftSeconds Float?
+  finishedAt      DateTime
+
+  job     Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  task    Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  machine Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
+
+  @@unique([jobId, frame])
+  @@index([taskId])
+}
+
+/// A linha do tempo do job: o que aconteceu, em inglês, para a tela.
+model JobEvent {
+  id          String   @id @default(cuid())
+  jobId       String
+  /// `job.created`, `job.submitted`, `task.failed`… (`src/lib/jobs/events.ts`)
+  kind        String
+  message     String
+  /// Quem fez: a pessoa, ou a máquina. Os dois nulos: o sistema (o worker).
+  actorUserId String?
+  machineId   String?
+  data        Json?
+  createdAt   DateTime @default(now())
+
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  actorUser User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  machine   Machine? @relation(fields: [machineId], references: [id], onDelete: SetNull)
+
+  @@index([jobId, createdAt])
+}
+
+// ─────────────────────────────── O ENVIO (marco 4) ───────────────────────────────
+
+enum SceneUploadStatus {
+  /// As partes estão subindo (o multipart está aberto no bucket).
+  UPLOADING
+  /// Fechou: o job nasceu (com o MESMO id deste envio).
+  DONE
+  /// A pessoa desistiu (ou o upload falhou de vez): o multipart foi abortado.
+  ABORTED
+}
+
+/// Um envio de cena pelo painel: o navegador manda o `.zip` (ou o `.c4d`) direto para o R2, em
+/// partes, e no fim o servidor cria o job em DRAFT com a tarefa de probe
+/// (`src/lib/uploads/scene-upload.ts`). O id deste envio É o id do job que nasce: a chave da cena
+/// (`cenas/<id>/<arquivo>`) e a do thumb (`thumbs/<id>.jpg`) existem antes do job.
+model SceneUpload {
+  id         String            @id @default(cuid())
+  ownerId    String
+  /// O nome do arquivo que a pessoa soltou (`CENA04.zip`).
+  fileName   String
+  sizeBytes  BigInt
+  /// `cenas/<id>/<arquivo>` (`src/lib/storage/keys.ts`).
+  key        String            @unique
+  /// O multipart aberto no bucket. Nulo depois de fechar ou desistir.
+  uploadId   String?
+  partBytes  Int
+  parts      Int
+  /// O tamanho do JPEG do preview que o navegador sobe para `thumbs/<id>.jpg` (nulo: sem preview).
+  thumbBytes Int?
+  status     SceneUploadStatus @default(UPLOADING)
+  /// O job que nasceu no fim (o mesmo id).
+  jobId      String?           @unique
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  finishedAt DateTime?
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  job   Job? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, status])
+}
+
+// ─────────────────────────────── A ENTREGA NO DRIVE (0.9.0) ───────────────────────────────
+
+/// O estado da entrega de um job (`src/lib/delivery/state.ts`).
+enum DeliveryStatus {
+  /// Pedida (o job ficou DONE, ou alguém pediu): espera o worker, ou a próxima tentativa.
+  PENDING
+  /// O worker está zipando e subindo (`lockedBy`, com o aluguel em `leaseUntil`).
+  DELIVERING
+  /// O zip está no Drive, conferido (existe, fora da lixeira, com o tamanho mandado).
+  DELIVERED
+  /// Desistiu (as tentativas acabaram, ou não há o que entregar). "Deliver again" pede de novo.
+  FAILED
+}
+
+/// A entrega de um job no Google Drive: `Renders/<pessoa>/<job>_<número>/<job>_<número>_renders.zip`.
+/// O worker zipa as saídas do R2 (sem compressão, ZIP64) direto num upload retomável do Drive, em
+/// pedaços (`src/lib/delivery/`). Uma linha por job: entregar de novo troca o conteúdo do MESMO
+/// arquivo no Drive (uma revisão nova), sem duplicar.
+model Delivery {
+  id            String         @id @default(cuid())
+  jobId         String         @unique
+  status        DeliveryStatus @default(PENDING)
+  /// Pedida por alguém ("Deliver again", ou os frames de um job FAILED/CANCELED), e não pelo fim do job.
+  manual        Boolean        @default(false)
+  requestedById String?
+  /// O último pedido. Um pedido que chega com a entrega rodando faz ela voltar para PENDING no fim.
+  requestedAt   DateTime
+  /// Tentativas desta rodada (o pedido zera). Falha de credencial, de cota ou o worker parando não contam.
+  attempts      Int            @default(0)
+  /// Quando o worker pode pegar de novo (a espera crescente entre as tentativas).
+  nextAttemptAt DateTime
+  lastError     String?
+
+  // A tentativa em curso.
+  /// O worker que segura a entrega (`host:pid`), e até quando (renovado a cada 30 s).
+  lockedBy   String?
+  leaseUntil DateTime?
+  /// Quando a tentativa em curso começou: um pedido depois disto pede outra entrega no fim.
+  startedAt  DateTime?
+
+  // O upload em curso, para retomar depois de uma falha ou de o worker reiniciar.
+  /// A sessão do upload retomável do Drive (vale uma semana). Não vai para o log.
+  sessionUrl   String?
+  /// O arquivo do Drive que a sessão substitui (a revisão nova); nulo: a sessão cria o arquivo.
+  targetFileId String?
+  /// O SHA-256 da lista de arquivos do zip (nome, chave, tamanho, data): mudou, o zip recomeça do zero.
+  manifestHash String?
+  /// O tamanho do zip, sabido antes do primeiro byte (sem compressão, o layout é calculado).
+  zipBytes     BigInt?
+  fileCount    Int?
+  /// Quanto o Drive já confirmou.
+  sentBytes    BigInt  @default(0)
+  /// O ponto de retomada: o byte, os CRC-32 dos arquivos já passados e o CRC parcial do da vez.
+  checkpoint   Json?
+
+  // A última entrega que deu certo (continua valendo enquanto uma nova roda).
+  driveFileId    String?
+  driveFolderId  String?
+  driveFolderUrl String?
+  deliveredBytes BigInt?
+  deliveredFiles Int?
+  deliveredAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  job         Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  requestedBy User? @relation(fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+}
+
+/// Quanto o Rende subiu para o Drive em cada dia (UTC). O Drive aceita 750 GB por dia por conta: o
+/// worker põe o total no log a cada entrega.
+model DriveUploadDay {
+  day       DateTime @id @db.Date
+  bytes     BigInt   @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+/// Um objeto do R2 para apagar (marco 6): o job apagado deixa aqui os frames dele, e a cena e o thumb
+/// que nenhum outro job usa (`deleteJob`). O worker apaga aos poucos e tira a linha; se o R2 falhar,
+/// tenta na volta seguinte. O que sobrar a regra de 30 dias do bucket leva.
+model StorageTrash {
+  key       String   @id
+  createdAt DateTime @default(now())
+}
+
+/// Cada vez que alguém liga ou desliga um switch de uma máquina (marco 7): "Takes jobs" (`enabled`)
+/// ou "Acme available". É o que resolve "quem desligou minha máquina?".
+model MachineSwitch {
+  id          String   @id @default(cuid())
+  machineId   String
+  /// `takesJobs`, `companyAvailable` ou (21/12/2026) `recipe:<id>`.
+  switch      String
+  value       Boolean
+  actorUserId String?
+  createdAt   DateTime @default(now())
+
+  machine Machine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  actor   User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([machineId, createdAt])
+}
+
+/// O caminho de uma VM da nuvem (marco 11): CREATING → INSTALLING → LICENSING → STARTING → READY; para
+/// desligar, STOPPING (o agente devolve a licença da Maxon) → DELETING (o worker apaga na Massed) → OFF.
+/// A que falha na subida vai direto para DELETING.
+enum CloudVmStatus {
+  CREATING
+  INSTALLING
+  LICENSING
+  STARTING
+  READY
+  STOPPING
+  DELETING
+  OFF
+}
+
+/// Uma VM da nuvem (marco 11, "Add machine › Cloud"). A máquina (`Machine`, `CLOUD`) fica; cada vez que
+/// ela é ligada nasce uma VM nova, com o preço e as horas dela (o custo na tela).
+model CloudVm {
+  id                String        @id @default(cuid())
+  machineId         String
+  /// `massed`, por enquanto o único.
+  provider          String        @default("massed")
+  /// O id da VM no provedor (a Massed devolve no `launch`).
+  instanceId        String?
+  /// O produto do provedor (`gpu_4x_6000_ada`) e o nome na tela (`4× RTX 6000 Ada`).
+  product           String
+  label             String
+  gpuCount          Int
+  /// O preço por hora, em centavos de dólar, na hora de ligar.
+  centsPerHour      Int
+  region            String?
+  ip                String?
+  status            CloudVmStatus @default(CREATING)
+  /// "When idle for 30 min": o worker desliga quando ela fica 30 min sem tarefa.
+  idleShutdown      Boolean       @default(true)
+  /// O código do script de instalação (`/install/cloud/<código>`), só o SHA-256. Vale uma vez.
+  setupCodeHash     String?       @unique
+  setupCodeUsedAt   DateTime?
+  /// A hora de cada passo da subida (a tela mostra quanto levou cada um).
+  installingAt      DateTime?
+  licensingAt       DateTime?
+  startingAt        DateTime?
+  readyAt           DateTime?
+  /// O último passo (o worker desiste do que ficou parado).
+  stepAt            DateTime
+  /// Desligar: quando, por quê (`idle`, `admin`, `failed`, `credit`), e quando o agente devolveu a licença.
+  stopRequestedAt   DateTime?
+  stopReason        String?
+  licenseReleasedAt DateTime?
+  terminatedAt      DateTime?
+  /// A frase do que deu errado (na subida ou no fim).
+  failure           String?
+  /// O email do que deu errado já saiu.
+  alertedAt         DateTime?
+  /// Os renderizadores que o admin escolheu (22/12/2026, etapa 6): os ids das receitas que o script instala.
+  recipes           String[]      @default(["c4d-redshift"])
+  /// Algum deles precisa da licença da Maxon (o Cinema 4D). Sem ele: nada a pegar nem a devolver.
+  maxonLicense      Boolean       @default(true)
+  createdById       String?
+  createdAt         DateTime      @default(now())
+
+  machine Machine @relation(fields: [machineId], references: [id], onDelete: Cascade)
+
+  @@index([machineId, createdAt])
+  @@index([status])
+}
+
+/// O token pessoal do MCP (16/10/2026, o desenho de outro app nosso): `rende_p_` + 32 bytes. O Claude Code o leva no
+/// `Authorization` do `/api/mcp` e age como o dono, com os mesmos poderes dele. O banco guarda só o SHA-256;
+/// o valor aparece uma vez, na tela que o cria.
+model ApiToken {
+  id         String    @id @default(cuid())
+  userId     String
+  /// O nome que a pessoa deu (`Claude Code no Mac`).
+  name       String
+  tokenHash  String    @unique
+  /// `rende_p_AbCd`: para a lista reconhecer qual é qual sem mostrar o resto.
+  prefix     String
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─── Os alertas da farm (marco 12, 21/10/2026) ───────────────────────────────────────────────────
+
+/// O peso do alerta. URGENT e WARNING viram aviso no app desktop dos admins; FARM é problema de máquina,
+/// de frame ou de entrega (também avisa); INFO fica só na lista (a lentidão de um job sem projeto no Planner).
+enum AlertLevel {
+  URGENT
+  WARNING
+  FARM
+  INFO
+}
+
+enum AlertStatus {
+  OPEN
+  /// A situação passou (o worker conferiu de novo).
+  RESOLVED
+  /// Um admin dispensou. Volta a abrir só se piorar de nível; some quando a situação passa.
+  DISMISSED
+}
+
+/// Um alerta da farm: uma situação (a `key`) que o worker achou na conferência de 5 em 5 min. Enquanto ela
+/// dura, o MESMO alerta muda (o texto, os números, o nível); quando passa, ele fica RESOLVED. Só os admins veem.
+model Alert {
+  id           String      @id @default(cuid())
+  /// A situação: `deadline:job:<id>`, `slow:job:<id>`, `queue`, `fails:task:<id>`, `down:machine:<id>`…
+  key          String
+  kind         String
+  level        AlertLevel
+  status       AlertStatus @default(OPEN)
+  title        String
+  detail       String
+  /// O que a tela mostra: os fatos, as datas do Planner, as sugestões (`src/lib/alerts/rules.ts`).
+  data         Json
+  /// O que aconteceu com ele, em inglês: `[{ at, text }]`.
+  history      Json        @default("[]")
+  jobId        String?
+  /// Quando nasceu ou subiu de nível: é o que vira aviso no app desktop e "novo" no sininho.
+  notifiedAt   DateTime
+  snoozedUntil DateTime?
+  resolvedAt   DateTime?
+  dismissedAt  DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  job  Job?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  seen AlertSeen[]
+
+  @@index([status, level])
+  @@index([key, status])
+  @@index([notifiedAt])
+}
+
+/// Quem já viu o alerta (desde o último aviso dele). Subir de nível apaga, e o alerta volta a ser "novo".
+model AlertSeen {
+  alertId String
+  userId  String
+  seenAt  DateTime
+
+  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([alertId, userId])
+  @@index([userId])
+}
+
+/// A cópia dos projetos do Planner (marco 12): o worker lê o `list_projects` do MCP dele a cada 15 min. O prazo
+/// do render é a primeira data entre o fim da fase de agora e a próxima entrega, às 24h de São Paulo, menos 4 h.
+model PlannerProject {
+  /// O código do projeto no Planner (`abc123def4`).
+  code           String    @id
+  name           String
+  /// O código do job no Planner (`JOB_HRB`), que também ajuda a achar o projeto pelo nome do job.
+  jobCode        String?
+  active         Boolean   @default(true)
+  phaseLabel     String?
+  phaseEnd       DateTime? @db.Date
+  deliveryLabel  String?
+  deliveryDate   DateTime? @db.Date
+  /// O prazo do render (já com as 4 h da pós), ou nulo: o projeto não tem data aberta.
+  renderDeadline DateTime?
+  /// Qual das duas datas decidiu, para a tela: `Teaser Storyboards (animated) R2`.
+  deadlineLabel  String?
+  fetchedAt      DateTime
+}
+
+/// A última conferência dos alertas (uma linha só, `id = 'last'`): quando foi, quando o Planner foi lido, e os
+/// jobs lentos que o filtro do Planner deixou quietos (o rodapé de `/alerts`).
+model AlertCheck {
+  id        String    @id
+  checkedAt DateTime
+  plannerAt  DateTime?
+  /// `[{ jobId, number, name, reason }]`
+  quiet     Json      @default("[]")
+}

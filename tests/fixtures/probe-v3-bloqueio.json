@@ -1,0 +1,101 @@
+{
+  "ok": true,
+  "versaoProbe": 3,
+  "cena": "tests/fixtures/rende-teste-bloqueio.c4d",
+  "versaoC4D": 2026400,
+  "segundosAbrindo": 0.05,
+  "render": {
+    "nome": "Rende teste",
+    "motor": 1036219,
+    "redshift": true,
+    "largura": 320,
+    "altura": 180,
+    "fpsCena": 30,
+    "fpsRender": 30.0,
+    "frames": {
+      "modo": "all",
+      "inicio": 1,
+      "fim": 12,
+      "passo": 1
+    },
+    "salvaImagem": true,
+    "caminho": "$prj",
+    "formato": "PNG",
+    "multipass": true,
+    "multipassSalva": true,
+    "multipassCaminho": "$prj_AOV",
+    "multipassFormato": "EXR"
+  },
+  "camera": "RS Camera",
+  "takes": [
+    {
+      "nome": "Main",
+      "nivel": 0,
+      "principal": true,
+      "atual": true,
+      "marcado": false,
+      "render": "Rende teste",
+      "frames": {
+        "modo": "all",
+        "inicio": 1,
+        "fim": 12,
+        "passo": 1
+      },
+      "largura": 320,
+      "altura": 180,
+      "camera": "RS Camera"
+    }
+  ],
+  "assets": {
+    "total": 2,
+    "faltando": 2,
+    "faltandoEmUso": 2,
+    "bloqueiam": 1,
+    "lista": [
+      {
+        "arquivo": "./tex/rende-chao-que-nao-existe.jpg",
+        "dono": "Chao padrao",
+        "usado": true,
+        "tipoMaterial": "padrao",
+        "bloqueia": true
+      },
+      {
+        "arquivo": "./tex/rende-textura-que-nao-existe.png",
+        "dono": "Textura faltando",
+        "usado": true,
+        "tipoMaterial": "redshift",
+        "bloqueia": false
+      }
+    ],
+    "resultado": 2
+  },
+  "aovs": {
+    "modoGlobal": 1,
+    "lista": [
+      {
+        "nome": "Diffuse Filter",
+        "tipo": 7,
+        "tipoNome": "DIFFUSE_FILTER",
+        "ligado": 1,
+        "multipass": 1,
+        "arquivoProprio": 0,
+        "caminho": "$filepath$filename_$pass"
+      },
+      {
+        "nome": "Cryptomatte",
+        "tipo": 42,
+        "tipoNome": "CRYPTOMATTE",
+        "ligado": 1,
+        "multipass": 0,
+        "arquivoProprio": 1,
+        "caminho": "$filepath$filename_$pass"
+      }
+    ]
+  },
+  "preview": {
+    "largura": 320,
+    "altura": 180,
+    "salvo": true
+  },
+  "segundosTotal": 0.06
+}
